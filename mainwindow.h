@@ -4,12 +4,13 @@
 #include <QMainWindow>
 #include <QPointer>
 #include <QTableWidget>
-#include <QLineEdit>
 #include <QTimer>
 #include <QMetaObject>
 #include <QList>
 #include <QHBoxLayout>
+#include <QVBoxLayout>
 #include "widgets.h"
+#include "adaptivefield.h"   // ЛР4
 
 class MainWindow : public QMainWindow
 {
@@ -19,32 +20,49 @@ public:
     MainWindow(QWidget *parent = nullptr);
     ~MainWindow();
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;   // ЛР4
+
 private slots:
     void onAddSleepRecord();
     void demoDetaching();
 
-    // Новое из 3-й лабы (QTimer и динамика):
-    void updateClock();          // Слот для циклического таймера
-    void showSleepReminder();    // Демонстрация singleShot
-    void addQuickRecordButton(); // Динамическое создание кнопок
-    void clearDynamicButtons();  // Разрыв соединений и удаление
+    // ЛР3
+    void updateClock();
+    void showSleepReminder();
+    void addQuickRecordButton();
+    void clearDynamicButtons();
+
+    // ЛР4
+    void setCompactMode();
+    void setComfortableMode();
+    void toggleNotePolicy();
+    void dumpSizePolicies();
+    void dumpSizes();
 
 private:
     void setupUi();
+    static QString policyName(QSizePolicy::Policy p);
 
     QWidget *m_centralWidget;
+    QVBoxLayout *m_rootLayout;                 // ЛР4: основной layout
     QTableWidget *m_table;
-    QLineEdit *m_dateEdit;
-    QLineEdit *m_sleepTimeEdit;
-    QLineEdit *m_wakeTimeEdit;
+
+    AdaptiveLineEdit *m_dateEdit;              // ЛР4: тип изменён
+    AdaptiveLineEdit *m_sleepTimeEdit;
+    AdaptiveLineEdit *m_wakeTimeEdit;
+    AdaptiveTextEdit *m_noteEdit;              // ЛР4: новое поле
+    bool m_noteExpanding = true;
+
+    QList<QWidget*> m_trackedFields;           // ЛР4: что дампить
 
     QPointer<LogButton> m_demoButton;
 
-    // Переменные для 3-й лабы:
-    QTimer *m_clockTimer;                 // Таймер обновления времени
-    QWidget *m_dynamicButtonsContainer;   // Контейнер для кнопок
-    QHBoxLayout *m_dynamicButtonsLayout;  // Слой для кнопок
-    QList<QMetaObject::Connection> m_dynamicConnections; // Хранилище ID соединений
+    // ЛР3
+    QTimer *m_clockTimer;
+    QWidget *m_dynamicButtonsContainer;
+    QHBoxLayout *m_dynamicButtonsLayout;
+    QList<QMetaObject::Connection> m_dynamicConnections;
 };
 
 #endif // MAINWINDOW_H
