@@ -14,6 +14,7 @@
 class QTableView;
 class QLabel;
 class SleepModel;
+class SleepChartWidget;
 
 class MainWindow : public QMainWindow
 {
@@ -59,6 +60,7 @@ private:
     SleepModel *m_model;
     QTableView *m_table;
     QLabel *m_statsLabel;
+    SleepChartWidget *m_chart;   // ЛР6
 
     AdaptiveLineEdit *m_dateEdit;
     AdaptiveLineEdit *m_sleepTimeEdit;

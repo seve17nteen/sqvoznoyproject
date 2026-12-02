@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "sleepmodel.h"
 #include "sleepdelegate.h"
+#include "sleepchart.h"
 
 #include <QMenuBar>
 #include <QToolBar>
@@ -17,6 +18,7 @@
 #include <QRandomGenerator>
 #include <QResizeEvent>
 #include <QDebug>
+
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -41,7 +43,7 @@ MainWindow::~MainWindow()
 void MainWindow::setupUi()
 {
     setWindowTitle("Трекер сна - Сквозной проект");
-    resize(850, 700);
+    resize(900, 820);
 
     // --- 1. Меню и панель инструментов ---
     QMenu *fileMenu = menuBar()->addMenu("Файл");
@@ -164,8 +166,24 @@ void MainWindow::setupUi()
     connect(m_model, &QAbstractItemModel::modelReset,   this, &MainWindow::refreshStats);
     refreshStats();
 
+    // --- График длительности сна (ЛР6) ---
+    m_chart = new SleepChartWidget(m_model, m_centralWidget);
+    m_rootLayout->addWidget(m_chart, 2);
+
+    // Клик по столбцу выделяет запись в таблице.
+    connect(m_chart, &SleepChartWidget::barClicked, this, [this](int row) {
+        m_table->selectRow(row);
+        m_table->scrollTo(m_model->index(row, 0));
+    });
+
+    // Сглаживание графика переключается из меню «Вид».
+    QAction *aaAction = viewMenu->addAction("Сглаживание графика");
+    aaAction->setCheckable(true);
+    aaAction->setChecked(true);
+    connect(aaAction, &QAction::toggled, m_chart, &SleepChartWidget::setAntialiasing);
+
     m_trackedFields = { m_dateEdit, m_sleepTimeEdit, m_wakeTimeEdit,
-                       m_noteEdit, m_table };
+                       m_noteEdit, m_table, m_chart };
 
     // --- 3. Динамические кнопки (ЛР3 + ЛР4) ---
     m_rootLayout->addWidget(new QLabel("Быстрые записи (динамические кнопки):", m_centralWidget));
