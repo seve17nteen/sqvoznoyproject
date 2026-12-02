@@ -1,19 +1,21 @@
 #include "mainwindow.h"
+#include "sleepmodel.h"
+#include "sleepdelegate.h"
 
 #include <QMenuBar>
 #include <QToolBar>
 #include <QStatusBar>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QFormLayout>          // ЛР4
+#include <QFormLayout>
 #include <QLabel>
 #include <QMessageBox>
 #include <QHeaderView>
-#include <QTableWidgetItem>
+#include <QTableView>
 #include <QAction>
 #include <QDateTime>
 #include <QRandomGenerator>
-#include <QResizeEvent>         // ЛР4
+#include <QResizeEvent>
 #include <QDebug>
 
 MainWindow::MainWindow(QWidget *parent)
@@ -39,21 +41,19 @@ MainWindow::~MainWindow()
 void MainWindow::setupUi()
 {
     setWindowTitle("Трекер сна - Сквозной проект");
-    resize(800, 650);
+    resize(850, 700);
 
     // --- 1. Меню и панель инструментов ---
     QMenu *fileMenu = menuBar()->addMenu("Файл");
     QAction *exitAction = fileMenu->addAction("Выход");
     connect(exitAction, &QAction::triggered, this, &QWidget::close);
 
-    // ЛР4: меню «Вид» - отступы и зазоры
     QMenu *viewMenu = menuBar()->addMenu("Вид");
     connect(viewMenu->addAction("Компактный"), &QAction::triggered,
             this, &MainWindow::setCompactMode);
     connect(viewMenu->addAction("Развёрнутый"), &QAction::triggered,
             this, &MainWindow::setComfortableMode);
 
-    // ЛР4: меню «Отладка» - политики и дампы
     QMenu *debugMenu = menuBar()->addMenu("Отладка");
     connect(debugMenu->addAction("Заметка: тянуть/фикс."), &QAction::triggered,
             this, &MainWindow::toggleNotePolicy);
@@ -68,12 +68,14 @@ void MainWindow::setupUi()
     QToolBar *toolBar = addToolBar("Главная панель");
     QAction *addAction = toolBar->addAction("Добавить запись");
     connect(addAction, &QAction::triggered, this, &MainWindow::onAddSleepRecord);
+    QAction *delAction = toolBar->addAction("Удалить запись");      // ЛР5
+    connect(delAction, &QAction::triggered, this, &MainWindow::removeSelected);
 
     // --- 2. Центральный виджет ---
     m_centralWidget = new QWidget(this);
     setCentralWidget(m_centralWidget);
 
-    m_rootLayout = new QVBoxLayout(m_centralWidget);   // ЛР4: член класса
+    m_rootLayout = new QVBoxLayout(m_centralWidget);
 
     LogLabel *titleLabel = new LogLabel("Дневник сна", m_centralWidget);
     QFont titleFont = titleLabel->font();
@@ -82,9 +84,9 @@ void MainWindow::setupUi()
     titleLabel->setFont(titleFont);
     m_rootLayout->addWidget(titleLabel);
 
-    // --- Форма ввода (ЛР4: QFormLayout вместо QHBoxLayout) ---
+    // --- Форма ввода (ЛР4) ---
     auto *formLayout = new QFormLayout();
-    formLayout->setContentsMargins(0, 0, 0, 0);   // отступы задаёт только m_rootLayout
+    formLayout->setContentsMargins(0, 0, 0, 0);
     formLayout->setSpacing(8);
 
     m_dateEdit      = new AdaptiveLineEdit("Дата", m_centralWidget);
@@ -95,7 +97,6 @@ void MainWindow::setupUi()
     m_sleepTimeEdit->setPlaceholderText("ЧЧ:ММ");
     m_wakeTimeEdit->setPlaceholderText("ЧЧ:ММ");
 
-    // Короткие поля: Fixed по ширине + addStretch в строке
     auto addShortRow = [&](const QString &labelText, AdaptiveLineEdit *edit) {
         edit->setHorizontalPolicy(QSizePolicy::Fixed);
         edit->setVerticalPolicy(QSizePolicy::Fixed);
@@ -105,14 +106,13 @@ void MainWindow::setupUi()
         row->addWidget(edit);
         row->addStretch();
         auto *lbl = new QLabel(labelText, m_centralWidget);
-        lbl->setBuddy(edit);   // без setBuddy "&" виден в тексте метки
+        lbl->setBuddy(edit);
         formLayout->addRow(lbl, row);
     };
     addShortRow("&Дата:", m_dateEdit);
     addShortRow("&Засыпание:", m_sleepTimeEdit);
     addShortRow("&Пробуждение:", m_wakeTimeEdit);
 
-    // Заметка - тянется в обе стороны
     m_noteEdit = new AdaptiveTextEdit("Заметка", m_centralWidget);
     m_noteEdit->setHorizontalPolicy(QSizePolicy::Expanding);
     m_noteEdit->setVerticalPolicy(QSizePolicy::Expanding);
@@ -120,9 +120,8 @@ void MainWindow::setupUi()
     m_noteEdit->setMinimumHeight(50);
     formLayout->addRow(QStringLiteral("&Заметка:"), m_noteEdit);
 
-    m_rootLayout->addLayout(formLayout, 1);   // stretch 1 против 3 у таблицы
+    m_rootLayout->addLayout(formLayout, 1);
 
-    // Кнопка «Добавить» прижата вправо (addStretch)
     auto *addRow = new QHBoxLayout();
     LogButton *btnAdd = new LogButton("Добавить", m_centralWidget);
     connect(btnAdd, &QPushButton::clicked, this, &MainWindow::onAddSleepRecord);
@@ -130,27 +129,51 @@ void MainWindow::setupUi()
     addRow->addWidget(btnAdd);
     m_rootLayout->addLayout(addRow);
 
-    m_trackedFields = { m_dateEdit, m_sleepTimeEdit, m_wakeTimeEdit,
-                       m_noteEdit, m_table = nullptr };   // таблица добавится ниже
+    // --- Таблица на Model-View (ЛР5) ---
+    // МОДЕЛЬ: единственный источник данных.
+    m_model = new SleepModel(this);
 
-    // --- Таблица ---
-    m_table = new QTableWidget(m_centralWidget);
-    m_table->setColumnCount(4);                              // ЛР4: + заметка
-    m_table->setHorizontalHeaderLabels({"Дата", "Засыпание", "Пробуждение", "Заметка"});
+    // VIEW: только показывает модель.
+    m_table = new QTableView(m_centralWidget);
+    m_table->setModel(m_model);
+    m_table->setItemDelegate(new SleepDelegate(m_table));     // родитель = view
+    m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_table->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_table->setEditTriggers(QAbstractItemView::DoubleClicked); // правка двойным кликом
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_table->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     m_rootLayout->addWidget(m_table, 3);
 
-    m_trackedFields.removeLast();
-    m_trackedFields.append(m_table);
+    // Кнопки CRUD под таблицей (пружина справа - ЛР4).
+    auto *tableButtons = new QHBoxLayout();
+    LogButton *btnRemove = new LogButton("Удалить выбранную", m_centralWidget);
+    LogButton *btnClearAll = new LogButton("Очистить все", m_centralWidget);
+    connect(btnRemove, &QPushButton::clicked, this, &MainWindow::removeSelected);
+    connect(btnClearAll, &QPushButton::clicked, this, &MainWindow::clearAll);
+    tableButtons->addWidget(btnRemove);
+    tableButtons->addWidget(btnClearAll);
+    tableButtons->addStretch();
+    m_rootLayout->addLayout(tableButtons);
 
-    // --- 3. Динамические кнопки (ЛР3) ---
+    // Средние показатели: обновляются по сигналам МОДЕЛИ.
+    m_statsLabel = new QLabel(m_centralWidget);
+    m_rootLayout->addWidget(m_statsLabel);
+    connect(m_model, &QAbstractItemModel::rowsInserted, this, &MainWindow::refreshStats);
+    connect(m_model, &QAbstractItemModel::rowsRemoved,  this, &MainWindow::refreshStats);
+    connect(m_model, &QAbstractItemModel::dataChanged,  this, &MainWindow::refreshStats);
+    connect(m_model, &QAbstractItemModel::modelReset,   this, &MainWindow::refreshStats);
+    refreshStats();
+
+    m_trackedFields = { m_dateEdit, m_sleepTimeEdit, m_wakeTimeEdit,
+                       m_noteEdit, m_table };
+
+    // --- 3. Динамические кнопки (ЛР3 + ЛР4) ---
     m_rootLayout->addWidget(new QLabel("Быстрые записи (динамические кнопки):", m_centralWidget));
 
     m_dynamicButtonsContainer = new QWidget(m_centralWidget);
     m_dynamicButtonsLayout = new QHBoxLayout(m_dynamicButtonsContainer);
     m_dynamicButtonsLayout->setContentsMargins(0, 0, 0, 0);
-    m_dynamicButtonsLayout->addStretch();   // ЛР4: кнопки не растягиваются на всю ширину
+    m_dynamicButtonsLayout->addStretch();
     m_rootLayout->addWidget(m_dynamicButtonsContainer);
 
     QHBoxLayout *dynamicControls = new QHBoxLayout();
@@ -164,7 +187,7 @@ void MainWindow::setupUi()
     dynamicControls->addWidget(btnReminder);
     dynamicControls->addWidget(btnAddQuick);
     dynamicControls->addWidget(btnClear);
-    dynamicControls->addStretch();           // ЛР4
+    dynamicControls->addStretch();
     m_rootLayout->addLayout(dynamicControls);
 
     // --- 4. Статус-бар и ЛР2 ---
@@ -173,7 +196,48 @@ void MainWindow::setupUi()
     statusBar()->addPermanentWidget(m_demoButton.data());
     connect(m_demoButton.data(), &QPushButton::clicked, this, &MainWindow::demoDetaching);
 
-    setComfortableMode();   // ЛР4: стартовые отступы
+    setComfortableMode();
+}
+
+// ================= ЛР5 =================
+
+void MainWindow::removeSelected()
+{
+    const QModelIndex cur = m_table->currentIndex();
+    if (!cur.isValid()) {
+        statusBar()->showMessage("Выберите запись для удаления", 3000);
+        qDebug() << "[CRUD] removeSelected: ничего не выбрано";
+        return;
+    }
+    // Удаляем из МОДЕЛИ, view обновится сам.
+    m_model->removeRecord(cur.row());
+    statusBar()->showMessage("Запись удалена", 3000);
+}
+
+void MainWindow::clearAll()
+{
+    if (m_model->count() == 0)
+        return;
+
+    const auto answer = QMessageBox::question(this, "Очистка",
+                                              "Удалить все записи?");
+    if (answer != QMessageBox::Yes)
+        return;
+
+    m_model->clear();
+    statusBar()->showMessage("Все записи удалены", 3000);
+}
+
+void MainWindow::refreshStats()
+{
+    const int n = m_model->count();
+    if (n == 0) {
+        m_statsLabel->setText("Записей: 0");
+        return;
+    }
+    m_statsLabel->setText(QString("Записей: %1  |  Средняя длительность сна: %2")
+                              .arg(n)
+                              .arg(SleepModel::formatDuration(m_model->averageMinutes())));
 }
 
 // ================= ЛР4 =================
@@ -272,17 +336,17 @@ void MainWindow::addQuickRecordButton()
 {
     int hours = QRandomGenerator::global()->bounded(4, 12);
     LogButton *btn = new LogButton(QString("Спал %1 ч.").arg(hours), m_dynamicButtonsContainer);
-
-    // ЛР4: вставляем ПЕРЕД пружиной (она всегда последний элемент)
     m_dynamicButtonsLayout->insertWidget(m_dynamicButtonsLayout->count() - 1, btn);
 
     QMetaObject::Connection conn = connect(btn, &QPushButton::clicked, this, [this, hours]() {
-        QString date = QDateTime::currentDateTime().toString("dd.MM.yyyy");
-        int row = m_table->rowCount();
-        m_table->insertRow(row);
-        m_table->setItem(row, 0, new QTableWidgetItem(date));
-        m_table->setItem(row, 1, new QTableWidgetItem(QString("%1:00").arg(24 - hours)));
-        m_table->setItem(row, 2, new QTableWidgetItem("07:00"));
+        // ЛР5: запись идёт в модель. Пробуждение 07:00, засыпание = 07:00 минус часы
+        // (так длительность в таблице совпадает с названием кнопки).
+        SleepRecord rec;
+        rec.date = QDate::currentDate();
+        rec.wakeTime = QTime(7, 0);
+        rec.sleepTime = rec.wakeTime.addSecs(-hours * 3600);
+        rec.note = "Быстрая запись";
+        m_model->addRecord(rec);
         statusBar()->showMessage(QString("Добавлена быстрая запись: %1 часов").arg(hours), 3000);
     });
     m_dynamicConnections.append(conn);
@@ -298,7 +362,6 @@ void MainWindow::clearDynamicButtons()
     }
     m_dynamicConnections.clear();
 
-    // ЛР4: count() > 1, чтобы не удалить пружину (последний элемент)
     while (m_dynamicButtonsLayout->count() > 1) {
         QLayoutItem *item = m_dynamicButtonsLayout->takeAt(0);
         if (QWidget *widget = item->widget()) {
@@ -315,22 +378,23 @@ void MainWindow::clearDynamicButtons()
 
 void MainWindow::onAddSleepRecord()
 {
-    QString date = m_dateEdit->text().trimmed();
-    QString sleepTime = m_sleepTimeEdit->text().trimmed();
-    QString wakeTime = m_wakeTimeEdit->text().trimmed();
-    QString note = m_noteEdit->toPlainText().trimmed();   // ЛР4
+    // ЛР5: настоящая валидация формата (раньше проверялась только пустота).
+    const QDate date = QDate::fromString(m_dateEdit->text().trimmed(), "dd.MM.yyyy");
+    const QTime sleep = QTime::fromString(m_sleepTimeEdit->text().trimmed(), "HH:mm");
+    const QTime wake = QTime::fromString(m_wakeTimeEdit->text().trimmed(), "HH:mm");
 
-    if (date.isEmpty() || sleepTime.isEmpty() || wakeTime.isEmpty()) {
-        QMessageBox::warning(this, "Ошибка", "Заполните дату, время засыпания и пробуждения!");
+    if (!date.isValid() || !sleep.isValid() || !wake.isValid()) {
+        QMessageBox::warning(this, "Ошибка",
+                             "Проверьте формат:\nдата - ДД.ММ.ГГГГ, время - ЧЧ:ММ");
         return;
     }
 
-    int row = m_table->rowCount();
-    m_table->insertRow(row);
-    m_table->setItem(row, 0, new QTableWidgetItem(date));
-    m_table->setItem(row, 1, new QTableWidgetItem(sleepTime));
-    m_table->setItem(row, 2, new QTableWidgetItem(wakeTime));
-    m_table->setItem(row, 3, new QTableWidgetItem(note));
+    SleepRecord rec;
+    rec.date = date;
+    rec.sleepTime = sleep;
+    rec.wakeTime = wake;
+    rec.note = m_noteEdit->toPlainText().trimmed();
+    m_model->addRecord(rec);          // изменяем МОДЕЛЬ, view обновится сам
 
     m_dateEdit->clear();
     m_sleepTimeEdit->clear();

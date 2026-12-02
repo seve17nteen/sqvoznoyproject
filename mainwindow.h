@@ -3,14 +3,17 @@
 
 #include <QMainWindow>
 #include <QPointer>
-#include <QTableWidget>
 #include <QTimer>
 #include <QMetaObject>
 #include <QList>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include "widgets.h"
-#include "adaptivefield.h"   // ЛР4
+#include "adaptivefield.h"
+
+class QTableView;
+class QLabel;
+class SleepModel;
 
 class MainWindow : public QMainWindow
 {
@@ -40,21 +43,30 @@ private slots:
     void dumpSizePolicies();
     void dumpSizes();
 
+    // ЛР5
+    void removeSelected();
+    void clearAll();
+    void refreshStats();
+
 private:
     void setupUi();
     static QString policyName(QSizePolicy::Policy p);
 
     QWidget *m_centralWidget;
-    QVBoxLayout *m_rootLayout;                 // ЛР4: основной layout
-    QTableWidget *m_table;
+    QVBoxLayout *m_rootLayout;
 
-    AdaptiveLineEdit *m_dateEdit;              // ЛР4: тип изменён
+    // ЛР5: модель и представление
+    SleepModel *m_model;
+    QTableView *m_table;
+    QLabel *m_statsLabel;
+
+    AdaptiveLineEdit *m_dateEdit;
     AdaptiveLineEdit *m_sleepTimeEdit;
     AdaptiveLineEdit *m_wakeTimeEdit;
-    AdaptiveTextEdit *m_noteEdit;              // ЛР4: новое поле
+    AdaptiveTextEdit *m_noteEdit;
     bool m_noteExpanding = true;
 
-    QList<QWidget*> m_trackedFields;           // ЛР4: что дампить
+    QList<QWidget*> m_trackedFields;
 
     QPointer<LogButton> m_demoButton;
 

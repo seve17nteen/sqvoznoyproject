@@ -9,11 +9,15 @@ CONFIG += c++17 console
 SOURCES += \
     adaptivefield.cpp \
     main.cpp \
-    mainwindow.cpp
+    mainwindow.cpp \
+    sleepdelegate.cpp \
+    sleepmodel.cpp
 
 HEADERS += \
     adaptivefield.h \
     mainwindow.h \
+    sleepdelegate.h \
+    sleepmodel.h \
     widgets.h \
     widgets.h
 
