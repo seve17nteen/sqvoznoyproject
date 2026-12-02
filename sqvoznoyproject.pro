@@ -10,12 +10,14 @@ SOURCES += \
     adaptivefield.cpp \
     main.cpp \
     mainwindow.cpp \
+    sleepchart.cpp \
     sleepdelegate.cpp \
     sleepmodel.cpp
 
 HEADERS += \
     adaptivefield.h \
     mainwindow.h \
+    sleepchart.h \
     sleepdelegate.h \
     sleepmodel.h \
     widgets.h \
