@@ -1,6 +1,7 @@
 QT += widgets sql network
 
 CONFIG += c++17 console
+DEFINES += QT_MESSAGELOGCONTEXT
 
 # You can make your code fail to compile if it uses deprecated APIs.
 # In order to do so, uncomment the following line.
@@ -9,6 +10,7 @@ CONFIG += c++17 console
 SOURCES += \
     adaptivefield.cpp \
     digitfilter.cpp \
+    logger.cpp \
     main.cpp \
     mainwindow.cpp \
     sleepchart.cpp \
@@ -25,6 +27,7 @@ SOURCES += \
 HEADERS += \
     adaptivefield.h \
     digitfilter.h \
+    logger.h \
     mainwindow.h \
     sleepchart.h \
     sleepcsv.h \
