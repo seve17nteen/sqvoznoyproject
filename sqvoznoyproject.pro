@@ -17,7 +17,9 @@ SOURCES += \
     sleepimport.cpp \
     sleepmodel.cpp \
     sleepshare.cpp \
-    sleepstorage.cpp
+    sleepstorage.cpp \
+    weatherclient.cpp \
+    weatherdata.cpp
 
 HEADERS += \
     adaptivefield.h \
@@ -30,6 +32,8 @@ HEADERS += \
     sleepmodel.h \
     sleepshare.h \
     sleepstorage.h \
+    weatherclient.h \
+    weatherdata.h \
     widgets.h \
     widgets.h
 

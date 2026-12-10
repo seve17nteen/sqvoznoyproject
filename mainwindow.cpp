@@ -6,6 +6,7 @@
 #include "sleepimport.h"
 #include "sleepstorage.h"
 #include "sleepshare.h"
+#include "weatherclient.h"
 
 #include <QApplication>
 #include <QMenuBar>
@@ -88,6 +89,8 @@ void MainWindow::setupUi()
     connect(exitAction, &QAction::triggered, this, &QWidget::close);
 
     QMenu *viewMenu = menuBar()->addMenu("Вид");
+    connect(viewMenu->addAction("Погода в городе…"), &QAction::triggered,
+            this, &MainWindow::showWeather);
     connect(viewMenu->addAction("Компактный"), &QAction::triggered,
             this, &MainWindow::setCompactMode);
     connect(viewMenu->addAction("Развёрнутый"), &QAction::triggered,
@@ -494,6 +497,58 @@ void MainWindow::clearDynamicButtons()
 }
 
 // ================= ЛР1 и ЛР2 =================
+
+void MainWindow::showWeather()
+{
+    if (auto *existing = findChild<QDialog *>("sleepWeather")) {
+        existing->show();
+        existing->activateWindow();
+        return;
+    }
+
+    auto *dialog = new QDialog(this);
+    dialog->setObjectName("sleepWeather");
+    dialog->setWindowTitle("Погода в городе");
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    auto *layout = new QFormLayout(dialog);
+    auto *city = new QLineEdit(dialog);
+    city->setMaxLength(100);
+    city->setPlaceholderText("Например, Москва");
+    auto *fetch = new QPushButton("Обновить погоду", dialog);
+    auto *cached = new QPushButton("Показать из кэша", dialog);
+    auto *result = new QLabel("Источник данных: Open-Meteo", dialog);
+    result->setTextFormat(Qt::PlainText);
+    result->setWordWrap(true);
+    layout->addRow("Город", city);
+    layout->addRow(fetch, cached);
+    layout->addRow(result);
+    dialog->setMinimumWidth(420);
+
+    auto *client = new WeatherClient(dialog);
+    auto loadCached = [client, city, result] {
+        WeatherData data;
+        QString error;
+        QDateTime savedAt;
+        if (!client->loadFromCache(city->text().trimmed(), &data, &error, &savedAt)) {
+            result->setText(error);
+            return;
+        }
+        result->setText(QStringLiteral("%1\nКэш от %2. Источник: Open-Meteo")
+                        .arg(data.summary(), savedAt.toLocalTime().toString("dd.MM.yyyy HH:mm")));
+    };
+    connect(fetch, &QPushButton::clicked, dialog, [client, city] {
+        client->requestWeather(city->text());
+    });
+    connect(cached, &QPushButton::clicked, dialog, loadCached);
+    connect(client, &WeatherClient::stageChanged, result, &QLabel::setText);
+    connect(client, &WeatherClient::requestFailed, dialog, [result](const QString &error) {
+        result->setText(QStringLiteral("%1\nПри отсутствии сети можно открыть сохранённые данные.").arg(error));
+    });
+    connect(client, &WeatherClient::weatherReceived, dialog, [result](const WeatherData &data, bool) {
+        result->setText(QStringLiteral("%1\nИсточник: Open-Meteo").arg(data.summary()));
+    });
+    dialog->show();
+}
 
 void MainWindow::saveJournal()
 {

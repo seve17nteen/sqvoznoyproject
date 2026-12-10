@@ -56,6 +56,7 @@ private slots:
     void importFromTsv();
     void saveJournal();
     void loadJournal();
+    void showWeather();
 
 private:
     void setupUi();
