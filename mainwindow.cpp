@@ -2,7 +2,9 @@
 #include "sleepmodel.h"
 #include "sleepdelegate.h"
 #include "sleepchart.h"
+#include "digitfilter.h"
 
+#include <QApplication>
 #include <QMenuBar>
 #include <QToolBar>
 #include <QStatusBar>
@@ -18,6 +20,11 @@
 #include <QRandomGenerator>
 #include <QResizeEvent>
 #include <QDebug>
+#include <QFileDialog>
+#include <QInputDialog>
+#include <QSaveFile>
+#include <QShortcut>
+#include <QStringList>
 
 
 MainWindow::MainWindow(QWidget *parent)
@@ -47,6 +54,8 @@ void MainWindow::setupUi()
 
     // --- 1. Меню и панель инструментов ---
     QMenu *fileMenu = menuBar()->addMenu("Файл");
+    connect(fileMenu->addAction("Сохранить сводку (Ctrl+S)"), &QAction::triggered,
+            this, &MainWindow::exportSummary);
     QAction *exitAction = fileMenu->addAction("Выход");
     connect(exitAction, &QAction::triggered, this, &QWidget::close);
 
@@ -98,6 +107,30 @@ void MainWindow::setupUi()
     m_dateEdit->setPlaceholderText("ДД.ММ.ГГГГ");
     m_sleepTimeEdit->setPlaceholderText("ЧЧ:ММ");
     m_wakeTimeEdit->setPlaceholderText("ЧЧ:ММ");
+
+    auto *dateFilter = new DigitFilter(this, ".");
+    auto *timeFilter = new DigitFilter(this, ":");
+    m_dateEdit->installEventFilter(dateFilter);
+    m_sleepTimeEdit->installEventFilter(timeFilter);
+    m_wakeTimeEdit->installEventFilter(timeFilter);
+    for (auto *filter : {dateFilter, timeFilter}) {
+        connect(filter, &DigitFilter::inputBlocked, this, [this](const QString &reason) {
+            statusBar()->showMessage(QStringLiteral("Ввод заблокирован: %1").arg(reason), 3000);
+        });
+    }
+
+    auto *newKey = new QShortcut(QKeySequence::New, this);
+    newKey->setContext(Qt::ApplicationShortcut);
+    connect(newKey, &QShortcut::activated, this, [this] { m_dateEdit->setFocus(); });
+    auto *saveKey = new QShortcut(QKeySequence::Save, this);
+    saveKey->setContext(Qt::ApplicationShortcut);
+    connect(saveKey, &QShortcut::activated, this, &MainWindow::exportSummary);
+    auto *findKey = new FindShortcut(this);
+    qApp->installEventFilter(findKey);
+    connect(findKey, &FindShortcut::requested, this, &MainWindow::findRecord, Qt::QueuedConnection);
+    auto *editMenu = menuBar()->addMenu("Правка");
+    connect(editMenu->addAction("Найти запись (Ctrl+F)"), &QAction::triggered,
+            this, &MainWindow::findRecord);
 
     auto addShortRow = [&](const QString &labelText, AdaptiveLineEdit *edit) {
         edit->setHorizontalPolicy(QSizePolicy::Fixed);
@@ -393,6 +426,55 @@ void MainWindow::clearDynamicButtons()
 }
 
 // ================= ЛР1 и ЛР2 =================
+
+void MainWindow::exportSummary()
+{
+    const auto path = QFileDialog::getSaveFileName(this, "Сохранить сводку",
+        "sleep-summary.txt", "Текст (*.txt)");
+    if (path.isEmpty())
+        return;
+
+    QStringList lines{QStringLiteral("Дневник сна"), m_statsLabel->text()};
+    for (int row = 0; row < m_model->rowCount(); ++row) {
+        QStringList cells;
+        for (int col = 0; col < m_model->columnCount(); ++col)
+            cells.append(m_model->index(row, col).data().toString());
+        lines.append(cells.join(QStringLiteral(" | ")));
+    }
+    const auto bytes = (lines.join(u'\n') + u'\n').toUtf8();
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
+        QMessageBox::warning(this, "Ошибка сохранения", file.errorString());
+        return;
+    }
+    statusBar()->showMessage("Сводка сохранена", 3000);
+}
+
+void MainWindow::findRecord()
+{
+    bool ok = false;
+    const auto query = QInputDialog::getText(this, "Найти запись",
+        "Введите дату, длительность или часть заметки", QLineEdit::Normal, {}, &ok).trimmed();
+    if (!ok || query.isEmpty())
+        return;
+
+    const int count = m_model->rowCount();
+    const int current = m_table->currentIndex().row();
+    for (int offset = 1; offset <= count; ++offset) {
+        const int row = (current + offset) % count;
+        for (int col = 0; col < m_model->columnCount(); ++col) {
+            const auto index = m_model->index(row, col);
+            if (index.data().toString().contains(query, Qt::CaseInsensitive)) {
+                m_table->setCurrentIndex(index);
+                m_table->selectRow(row);
+                m_table->scrollTo(index);
+                m_table->setFocus();
+                return;
+            }
+        }
+    }
+    QMessageBox::information(this, "Найти запись", "Совпадений нет.");
+}
 
 void MainWindow::onAddSleepRecord()
 {

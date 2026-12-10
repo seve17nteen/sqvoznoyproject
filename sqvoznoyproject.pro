@@ -8,6 +8,7 @@ CONFIG += c++17 console
 
 SOURCES += \
     adaptivefield.cpp \
+    digitfilter.cpp \
     main.cpp \
     mainwindow.cpp \
     sleepchart.cpp \
@@ -16,6 +17,7 @@ SOURCES += \
 
 HEADERS += \
     adaptivefield.h \
+    digitfilter.h \
     mainwindow.h \
     sleepchart.h \
     sleepdelegate.h \

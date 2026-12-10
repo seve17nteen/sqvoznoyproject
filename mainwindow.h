@@ -48,6 +48,8 @@ private slots:
     void removeSelected();
     void clearAll();
     void refreshStats();
+    void exportSummary();
+    void findRecord();
 
 private:
     void setupUi();
