@@ -1,0 +1,49 @@
+name: Publish laboratory tags
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-lab-tags.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create missing tags for verified commits
+        shell: bash
+        run: |
+          set -euo pipefail
+          refs=()
+          while read -r tag sha; do
+            git merge-base --is-ancestor "$sha" HEAD
+            existing=$(git ls-remote --refs origin "refs/tags/$tag" | cut -f1)
+            if [[ -z "$existing" ]]; then
+              refs+=("$sha:refs/tags/$tag")
+            elif [[ "$existing" != "$sha" ]]; then
+              echo "Tag $tag already points to a different object" >&2
+              exit 1
+            fi
+          done <<'TAGS'
+          lab7 f329a1c6cedcd7948423fc8e0026e627b43ebfa4
+          lab8 52d6fc844ac76dc2bfea06e124d6c4f96c7f7929
+          lab9 10337081b1ca8dc65eeeb1b0da99c2cff3a406c9
+          lab10 1ad894edbed6569d74b68915da4287d54943d30a
+          lab11 83f0a8af585d175c7c09e212d6e0fdb8b8fcf567
+          lab12 3830dfbdfbe97aa555e39fdf3f49fca4dcb10e9f
+          lab13 9007bca803daa6b426c183fd28c8e6a63f998c6a
+          lab14 a22f56c6bfa56f5908b513476c36bcfd087efc41
+          lab15 9d10551300487119bf3b7b294aeb40b674a953cb
+          lab16 392f79c28a8406ca93593fd19ac7e978f02c9ef7
+          lab17 301503a76b3df27fb63a3beff9551f6614f2ab6d
+          TAGS
+          if (( ${#refs[@]} )); then
+            git push --atomic origin "${refs[@]}"
+          fi
