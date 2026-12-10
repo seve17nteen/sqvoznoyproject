@@ -39,6 +39,7 @@ public:
 
     // CRUD
     void addRecord(const SleepRecord &rec);
+    void addRecords(const QList<SleepRecord> &records);
     bool removeRecord(int row);
     void clear();
 
@@ -51,5 +52,7 @@ public:
 private:
     QVector<SleepRecord> m_records;
 };
+
+Q_DECLARE_METATYPE(SleepRecord)
 
 #endif // SLEEPMODEL_H

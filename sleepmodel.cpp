@@ -144,6 +144,16 @@ bool SleepModel::removeRecord(int row)
     return true;
 }
 
+void SleepModel::addRecords(const QList<SleepRecord> &records)
+{
+    if (records.isEmpty())
+        return;
+    const int first = rowCount();
+    beginInsertRows({}, first, first + int(records.size()) - 1);
+    m_records.append(records);
+    endInsertRows();
+}
+
 void SleepModel::clear()
 {
     beginResetModel();

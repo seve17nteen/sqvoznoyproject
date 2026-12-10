@@ -13,6 +13,7 @@ SOURCES += \
     mainwindow.cpp \
     sleepchart.cpp \
     sleepdelegate.cpp \
+    sleepimport.cpp \
     sleepmodel.cpp
 
 HEADERS += \
@@ -21,6 +22,7 @@ HEADERS += \
     mainwindow.h \
     sleepchart.h \
     sleepdelegate.h \
+    sleepimport.h \
     sleepmodel.h \
     widgets.h \
     widgets.h

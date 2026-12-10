@@ -3,6 +3,7 @@
 #include "sleepdelegate.h"
 #include "sleepchart.h"
 #include "digitfilter.h"
+#include "sleepimport.h"
 
 #include <QApplication>
 #include <QMenuBar>
@@ -27,6 +28,8 @@
 #include <QGraphicsOpacityEffect>
 #include <QPropertyAnimation>
 #include <QSequentialAnimationGroup>
+#include <QProgressDialog>
+#include <QThread>
 #include <QStringList>
 
 
@@ -44,6 +47,11 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
+    if (m_importThread) {
+        m_importThread->requestInterruption();
+        m_importThread->quit();
+        m_importThread->wait();
+    }
     qDebug() << "[DESTROY] MainWindow";
     if (m_clockTimer->isActive()) {
         m_clockTimer->stop();
@@ -57,6 +65,8 @@ void MainWindow::setupUi()
 
     // --- 1. Меню и панель инструментов ---
     QMenu *fileMenu = menuBar()->addMenu("Файл");
+    connect(fileMenu->addAction("Импорт записей из TSV…"), &QAction::triggered,
+            this, &MainWindow::importFromTsv);
     connect(fileMenu->addAction("Сохранить сводку (Ctrl+S)"), &QAction::triggered,
             this, &MainWindow::exportSummary);
     QAction *exitAction = fileMenu->addAction("Выход");
@@ -455,6 +465,51 @@ void MainWindow::clearDynamicButtons()
 }
 
 // ================= ЛР1 и ЛР2 =================
+
+void MainWindow::importFromTsv()
+{
+    if (m_importThread)
+        return;
+    const QString path = QFileDialog::getOpenFileName(this, "Импорт записей",
+        {}, "Таблица TSV (*.tsv);;Все файлы (*)");
+    if (path.isEmpty())
+        return;
+
+    auto *dialog = new QProgressDialog("Чтение файла…", "Отмена", 0, 100, this);
+    dialog->setAutoClose(false);
+    dialog->setAutoReset(false);
+    dialog->setMinimumDuration(0);
+    dialog->setValue(0);
+    auto *thread = new QThread(this);
+    auto *worker = new SleepImport;
+    m_importThread = thread;
+    worker->moveToThread(thread);
+    connect(thread, &QThread::started, worker, [worker, path, thread] {
+        worker->readFile(path);
+        thread->quit();
+    }, Qt::QueuedConnection);
+    connect(thread, &QThread::finished, worker, &QObject::deleteLater);
+    connect(thread, &QThread::finished, this, [this, thread, dialog] {
+        m_importThread = nullptr;
+        dialog->deleteLater();
+        thread->deleteLater();
+    });
+    connect(dialog, &QProgressDialog::canceled, thread, &QThread::requestInterruption);
+    connect(worker, &SleepImport::progress, dialog, &QProgressDialog::setValue, Qt::QueuedConnection);
+    connect(worker, &SleepImport::completed, this,
+            [this, dialog](const QList<SleepRecord> &records, const QString &error) {
+        if (dialog->wasCanceled())
+            return;
+        dialog->hide();
+        if (!error.isEmpty()) {
+            QMessageBox::warning(this, "Ошибка импорта", error);
+            return;
+        }
+        m_model->addRecords(records);
+        statusBar()->showMessage(QStringLiteral("Импортировано записей: %1").arg(records.size()), 4000);
+    }, Qt::QueuedConnection);
+    thread->start();
+}
 
 void MainWindow::exportSummary()
 {

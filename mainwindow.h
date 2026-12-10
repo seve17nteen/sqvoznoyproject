@@ -14,6 +14,7 @@
 class QTableView;
 class QLabel;
 class QSequentialAnimationGroup;
+class QThread;
 class SleepModel;
 class SleepChartWidget;
 
@@ -52,6 +53,7 @@ private slots:
     void exportSummary();
     void findRecord();
     void showRecordNotification();
+    void importFromTsv();
 
 private:
     void setupUi();
@@ -67,6 +69,7 @@ private:
     SleepChartWidget *m_chart;   // ЛР6
     QLabel *m_recordNotification;
     QSequentialAnimationGroup *m_notificationAnimation;
+    QThread *m_importThread = nullptr;
 
     AdaptiveLineEdit *m_dateEdit;
     AdaptiveLineEdit *m_sleepTimeEdit;
