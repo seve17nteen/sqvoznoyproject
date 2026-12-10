@@ -1,4 +1,9 @@
-QT += widgets sql network
+QT += widgets sql network svg
+linux {
+    QT += dbus
+    DEFINES += USE_DBUS_NOTIFICATIONS
+}
+RESOURCES += resources.qrc
 
 CONFIG += c++17 console
 DEFINES += QT_MESSAGELOGCONTEXT
@@ -11,6 +16,7 @@ SOURCES += \
     adaptivefield.cpp \
     digitfilter.cpp \
     logger.cpp \
+    platformservices.cpp \
     main.cpp \
     mainwindow.cpp \
     sleepchart.cpp \
@@ -28,6 +34,7 @@ HEADERS += \
     adaptivefield.h \
     digitfilter.h \
     logger.h \
+    platformservices.h \
     mainwindow.h \
     sleepchart.h \
     sleepcsv.h \
