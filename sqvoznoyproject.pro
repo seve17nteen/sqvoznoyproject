@@ -1,4 +1,4 @@
-QT += widgets
+QT += widgets sql
 
 CONFIG += c++17 console
 
@@ -12,6 +12,7 @@ SOURCES += \
     main.cpp \
     mainwindow.cpp \
     sleepchart.cpp \
+    sleepdatabase.cpp \
     sleepdelegate.cpp \
     sleepimport.cpp \
     sleepmodel.cpp \
@@ -22,6 +23,7 @@ HEADERS += \
     digitfilter.h \
     mainwindow.h \
     sleepchart.h \
+    sleepdatabase.h \
     sleepdelegate.h \
     sleepimport.h \
     sleepmodel.h \

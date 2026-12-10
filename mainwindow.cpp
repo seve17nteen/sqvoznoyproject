@@ -210,6 +210,17 @@ void MainWindow::setupUi()
     // --- Таблица на Model-View (ЛР5) ---
     // МОДЕЛЬ: единственный источник данных.
     m_model = new SleepModel(this);
+    connect(m_model, &SleepModel::storageError, this, [this](const QString &description) {
+        QMessageBox::warning(this, "Ошибка SQLite", description);
+    }, Qt::QueuedConnection);
+    const QString storageError = m_model->openStorage();
+    if (!storageError.isEmpty()) {
+        QTimer::singleShot(0, this, [this, storageError] {
+            QMessageBox::warning(this, "Ошибка SQLite",
+                QStringLiteral("%1\nПока журнал открыт только в памяти. Доступно сохранение в JSON.")
+                    .arg(storageError));
+        });
+    }
 
     // VIEW: только показывает модель.
     m_table = new QTableView(m_centralWidget);
@@ -304,7 +315,8 @@ void MainWindow::removeSelected()
         return;
     }
     // Удаляем из МОДЕЛИ, view обновится сам.
-    m_model->removeRecord(cur.row());
+    if (!m_model->removeRecord(cur.row()))
+        return;
     statusBar()->showMessage("Запись удалена", 3000);
 }
 
@@ -318,7 +330,8 @@ void MainWindow::clearAll()
     if (answer != QMessageBox::Yes)
         return;
 
-    m_model->clear();
+    if (!m_model->clear())
+        return;
     statusBar()->showMessage("Все записи удалены", 3000);
 }
 
@@ -440,7 +453,8 @@ void MainWindow::addQuickRecordButton()
         rec.wakeTime = QTime(7, 0);
         rec.sleepTime = rec.wakeTime.addSecs(-hours * 3600);
         rec.note = "Быстрая запись";
-        m_model->addRecord(rec);
+        if (!m_model->addRecord(rec))
+            return;
         showRecordNotification();
         statusBar()->showMessage(QString("Добавлена быстрая запись: %1 часов").arg(hours), 3000);
     });
@@ -493,7 +507,8 @@ void MainWindow::loadJournal()
     if (m_model->count() && QMessageBox::question(this, "Загрузить журнал",
         "Заменить текущие записи данными из JSON?") != QMessageBox::Yes)
         return;
-    m_model->replaceRecords(*records);
+    if (!m_model->replaceRecords(*records))
+        return;
     statusBar()->showMessage(QStringLiteral("Загружено записей: %1").arg(records->size()), 4000);
 }
 
@@ -536,7 +551,8 @@ void MainWindow::importFromTsv()
             QMessageBox::warning(this, "Ошибка импорта", error);
             return;
         }
-        m_model->addRecords(records);
+        if (!m_model->addRecords(records))
+            return;
         statusBar()->showMessage(QStringLiteral("Импортировано записей: %1").arg(records.size()), 4000);
     }, Qt::QueuedConnection);
     thread->start();
@@ -609,7 +625,8 @@ void MainWindow::onAddSleepRecord()
     rec.sleepTime = sleep;
     rec.wakeTime = wake;
     rec.note = m_noteEdit->toPlainText().trimmed();
-    m_model->addRecord(rec);          // изменяем МОДЕЛЬ, view обновится сам
+    if (!m_model->addRecord(rec))
+        return;
     showRecordNotification();
 
     m_dateEdit->clear();
