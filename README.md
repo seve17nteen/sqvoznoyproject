@@ -91,6 +91,10 @@
 - Валидаторы формы ограничивают формат даты и диапазон времени. Перед сохранением `QDate` и `QTime` проверяют реальные календарные даты и часы. Редакторы таблицы используют типизированные значения.
 - Диагностика записывается в `app.log` в UTF-8. Меню «Отладка → Путь к журналу» показывает расположение. В событиях добавления, редактирования и удаления сохраняется тип действия без исходных значений записи.
 
+### Лабораторная работа №16. Сборка CMake и пакет Windows
+- `CMakeLists.txt` собирает SleepTracker с Qt Widgets, SQL и Network. Открыть этот файл в Qt Creator и выбрать Desktop Qt 6.12.0 MinGW 64-bit.
+- `cmake --install` на Windows создаёт переносимую папку с EXE, DLL, `qt.conf` и плагинами. Исходная конфигурация qmake доступна для предыдущих этапов.
+
 ## Структура проекта
 
 | Файл | Назначение |
@@ -106,10 +110,21 @@
 
 ## Требования
 
-- Qt 5.x или Qt 6.x (модуль Widgets)
+- Qt 6.5+ (модули Widgets, SQL и Network), драйвер QSQLITE
 - Компилятор C++17
 
 ## Сборка и запуск
+
+С CMake и Ninja, после добавления инструментов Qt и MinGW в PATH:
+
+```powershell
+cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64
+cmake --build build-release
+cmake --install build-release --prefix dist/windows
+dist/windows/bin/SleepTracker.exe
+```
+
+Для сборки через qmake:
 
 ```
 qmake sqvoznoyproject.pro
