@@ -4,6 +4,7 @@
 #include "sleepchart.h"
 #include "digitfilter.h"
 #include "sleepimport.h"
+#include "sleepstorage.h"
 
 #include <QApplication>
 #include <QMenuBar>
@@ -65,6 +66,10 @@ void MainWindow::setupUi()
 
     // --- 1. Меню и панель инструментов ---
     QMenu *fileMenu = menuBar()->addMenu("Файл");
+    connect(fileMenu->addAction("Сохранить журнал в JSON"), &QAction::triggered,
+            this, &MainWindow::saveJournal);
+    connect(fileMenu->addAction("Загрузить журнал из JSON"), &QAction::triggered,
+            this, &MainWindow::loadJournal);
     connect(fileMenu->addAction("Импорт записей из TSV…"), &QAction::triggered,
             this, &MainWindow::importFromTsv);
     connect(fileMenu->addAction("Сохранить сводку (Ctrl+S)"), &QAction::triggered,
@@ -465,6 +470,32 @@ void MainWindow::clearDynamicButtons()
 }
 
 // ================= ЛР1 и ЛР2 =================
+
+void MainWindow::saveJournal()
+{
+    QString error;
+    const QString path = SleepStorage::jsonPath();
+    if (!SleepStorage::save(path, m_model->records(), error)) {
+        QMessageBox::warning(this, "Не удалось сохранить журнал", error);
+        return;
+    }
+    statusBar()->showMessage(QStringLiteral("Журнал сохранён в %1").arg(path), 4000);
+}
+
+void MainWindow::loadJournal()
+{
+    QString error;
+    const auto records = SleepStorage::load(SleepStorage::jsonPath(), error);
+    if (!records) {
+        QMessageBox::warning(this, "Не удалось загрузить журнал", error);
+        return;
+    }
+    if (m_model->count() && QMessageBox::question(this, "Загрузить журнал",
+        "Заменить текущие записи данными из JSON?") != QMessageBox::Yes)
+        return;
+    m_model->replaceRecords(*records);
+    statusBar()->showMessage(QStringLiteral("Загружено записей: %1").arg(records->size()), 4000);
+}
 
 void MainWindow::importFromTsv()
 {

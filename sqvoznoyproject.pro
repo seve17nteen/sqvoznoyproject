@@ -14,7 +14,8 @@ SOURCES += \
     sleepchart.cpp \
     sleepdelegate.cpp \
     sleepimport.cpp \
-    sleepmodel.cpp
+    sleepmodel.cpp \
+    sleepstorage.cpp
 
 HEADERS += \
     adaptivefield.h \
@@ -24,6 +25,7 @@ HEADERS += \
     sleepdelegate.h \
     sleepimport.h \
     sleepmodel.h \
+    sleepstorage.h \
     widgets.h \
     widgets.h
 

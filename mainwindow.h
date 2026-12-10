@@ -54,6 +54,8 @@ private slots:
     void findRecord();
     void showRecordNotification();
     void importFromTsv();
+    void saveJournal();
+    void loadJournal();
 
 private:
     void setupUi();
