@@ -6,6 +6,7 @@
 #include "sleepimport.h"
 #include "sleepstorage.h"
 #include "sleepshare.h"
+#include "sleepcsv.h"
 #include "weatherclient.h"
 
 #include <QApplication>
@@ -68,6 +69,15 @@ void MainWindow::setupUi()
 
     // --- 1. Меню и панель инструментов ---
     QMenu *fileMenu = menuBar()->addMenu("Файл");
+    QMenu *exchange = fileMenu->addMenu("Импорт и экспорт");
+    connect(exchange->addAction("Экспорт журнала в JSON…"), &QAction::triggered,
+            this, [this] { exportJournal(false); });
+    connect(exchange->addAction("Экспорт журнала в CSV…"), &QAction::triggered,
+            this, [this] { exportJournal(true); });
+    connect(exchange->addAction("Импорт записей из JSON…"), &QAction::triggered,
+            this, [this] { importJournal(false); });
+    connect(exchange->addAction("Импорт записей из CSV…"), &QAction::triggered,
+            this, [this] { importJournal(true); });
     connect(fileMenu->addAction("Обмен журналом по UDP…"), &QAction::triggered, this, [this] {
         if (auto *existing = findChild<SleepShare *>()) {
             existing->show();
@@ -548,6 +558,37 @@ void MainWindow::showWeather()
         result->setText(QStringLiteral("%1\nИсточник: Open-Meteo").arg(data.summary()));
     });
     dialog->show();
+}
+
+void MainWindow::exportJournal(bool csv)
+{
+    const auto path = QFileDialog::getSaveFileName(this, "Экспорт журнала",
+        csv ? "sleep-log.csv" : "sleep-log.json", csv ? "CSV (*.csv)" : "JSON (*.json)");
+    if (path.isEmpty())
+        return;
+    QString error;
+    const bool saved = csv ? SleepCsv::save(path, m_model->records(), error)
+                           : SleepStorage::save(path, m_model->records(), error);
+    if (saved)
+        statusBar()->showMessage("Журнал экспортирован", 4000);
+    else
+        QMessageBox::warning(this, "Ошибка экспорта", error);
+}
+
+void MainWindow::importJournal(bool csv)
+{
+    const auto path = QFileDialog::getOpenFileName(this, "Импорт записей",
+        {}, csv ? "CSV (*.csv)" : "JSON (*.json)");
+    if (path.isEmpty())
+        return;
+    QString error;
+    const auto records = csv ? SleepCsv::load(path, error) : SleepStorage::load(path, error);
+    if (!records) {
+        QMessageBox::warning(this, "Ошибка импорта", error);
+        return;
+    }
+    if (m_model->addRecords(*records))
+        statusBar()->showMessage(QStringLiteral("Импортировано записей: %1").arg(records->size()), 4000);
 }
 
 void MainWindow::saveJournal()

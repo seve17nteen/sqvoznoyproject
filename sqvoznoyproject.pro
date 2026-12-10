@@ -12,6 +12,7 @@ SOURCES += \
     main.cpp \
     mainwindow.cpp \
     sleepchart.cpp \
+    sleepcsv.cpp \
     sleepdatabase.cpp \
     sleepdelegate.cpp \
     sleepimport.cpp \
@@ -26,6 +27,7 @@ HEADERS += \
     digitfilter.h \
     mainwindow.h \
     sleepchart.h \
+    sleepcsv.h \
     sleepdatabase.h \
     sleepdelegate.h \
     sleepimport.h \

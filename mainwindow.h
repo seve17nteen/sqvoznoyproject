@@ -57,6 +57,8 @@ private slots:
     void saveJournal();
     void loadJournal();
     void showWeather();
+    void exportJournal(bool csv);
+    void importJournal(bool csv);
 
 private:
     void setupUi();
