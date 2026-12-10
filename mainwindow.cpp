@@ -24,6 +24,9 @@
 #include <QInputDialog>
 #include <QSaveFile>
 #include <QShortcut>
+#include <QGraphicsOpacityEffect>
+#include <QPropertyAnimation>
+#include <QSequentialAnimationGroup>
 #include <QStringList>
 
 
@@ -94,6 +97,31 @@ void MainWindow::setupUi()
     titleFont.setBold(true);
     titleLabel->setFont(titleFont);
     m_rootLayout->addWidget(titleLabel);
+
+    m_recordNotification = new QLabel(QStringLiteral("Запись добавлена в дневник"), m_centralWidget);
+    m_recordNotification->setStyleSheet(QStringLiteral(
+        "QLabel { background: #e4f4e9; color: #185632; border-radius: 4px; padding: 6px; }"));
+    m_recordNotification->setAccessibleName(m_recordNotification->text());
+    m_recordNotification->hide();
+    m_rootLayout->addWidget(m_recordNotification);
+    auto *opacity = new QGraphicsOpacityEffect(m_recordNotification);
+    m_recordNotification->setGraphicsEffect(opacity);
+    m_notificationAnimation = new QSequentialAnimationGroup(this);
+    auto *fadeIn = new QPropertyAnimation(opacity, "opacity");
+    fadeIn->setDuration(180);
+    fadeIn->setStartValue(0.0);
+    fadeIn->setEndValue(1.0);
+    fadeIn->setEasingCurve(QEasingCurve::OutQuad);
+    m_notificationAnimation->addAnimation(fadeIn);
+    m_notificationAnimation->addPause(1300);
+    auto *fadeOut = new QPropertyAnimation(opacity, "opacity");
+    fadeOut->setDuration(280);
+    fadeOut->setStartValue(1.0);
+    fadeOut->setEndValue(0.0);
+    fadeOut->setEasingCurve(QEasingCurve::InQuad);
+    m_notificationAnimation->addAnimation(fadeOut);
+    connect(m_notificationAnimation, &QSequentialAnimationGroup::finished,
+            m_recordNotification, &QLabel::hide);
 
     // --- Форма ввода (ЛР4) ---
     auto *formLayout = new QFormLayout();
@@ -398,6 +426,7 @@ void MainWindow::addQuickRecordButton()
         rec.sleepTime = rec.wakeTime.addSecs(-hours * 3600);
         rec.note = "Быстрая запись";
         m_model->addRecord(rec);
+        showRecordNotification();
         statusBar()->showMessage(QString("Добавлена быстрая запись: %1 часов").arg(hours), 3000);
     });
     m_dynamicConnections.append(conn);
@@ -495,6 +524,7 @@ void MainWindow::onAddSleepRecord()
     rec.wakeTime = wake;
     rec.note = m_noteEdit->toPlainText().trimmed();
     m_model->addRecord(rec);          // изменяем МОДЕЛЬ, view обновится сам
+    showRecordNotification();
 
     m_dateEdit->clear();
     m_sleepTimeEdit->clear();
@@ -502,6 +532,13 @@ void MainWindow::onAddSleepRecord()
     m_noteEdit->clear();
 
     statusBar()->showMessage("Запись успешно добавлена", 3000);
+}
+
+void MainWindow::showRecordNotification()
+{
+    m_notificationAnimation->stop();
+    m_recordNotification->show();
+    m_notificationAnimation->start();
 }
 
 void MainWindow::demoDetaching()
