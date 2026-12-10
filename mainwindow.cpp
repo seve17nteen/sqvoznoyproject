@@ -5,6 +5,7 @@
 #include "digitfilter.h"
 #include "sleepimport.h"
 #include "sleepstorage.h"
+#include "sleepshare.h"
 
 #include <QApplication>
 #include <QMenuBar>
@@ -66,6 +67,15 @@ void MainWindow::setupUi()
 
     // --- 1. Меню и панель инструментов ---
     QMenu *fileMenu = menuBar()->addMenu("Файл");
+    connect(fileMenu->addAction("Обмен журналом по UDP…"), &QAction::triggered, this, [this] {
+        if (auto *existing = findChild<SleepShare *>()) {
+            existing->show();
+            existing->activateWindow();
+            return;
+        }
+        auto *dialog = new SleepShare(m_model, this);
+        dialog->show();
+    });
     connect(fileMenu->addAction("Сохранить журнал в JSON"), &QAction::triggered,
             this, &MainWindow::saveJournal);
     connect(fileMenu->addAction("Загрузить журнал из JSON"), &QAction::triggered,
