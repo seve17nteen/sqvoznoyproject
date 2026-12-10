@@ -9,6 +9,7 @@
 #include "sleepcsv.h"
 #include "weatherclient.h"
 #include "logger.h"
+#include "platformservices.h"
 
 #include <QApplication>
 #include <QMenuBar>
@@ -28,6 +29,7 @@
 #include <QDebug>
 #include <QFileDialog>
 #include <QInputDialog>
+#include <QIcon>
 #include <QSaveFile>
 #include <QShortcut>
 #include <QGraphicsOpacityEffect>
@@ -42,8 +44,20 @@
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
+    , m_platform(new PlatformServices(this))
 {
     setupUi();
+    setWindowIcon(QIcon(":/icons/app.svg"));
+    connect(m_platform, &PlatformServices::showRequested, this, [this] {
+        showNormal();
+        raise();
+        activateWindow();
+    });
+    connect(m_platform, &PlatformServices::quitRequested, this, &QWidget::close);
+    connect(m_platform, &PlatformServices::logLine, this, [](const QString &line) {
+        qInfo().noquote() << line;
+    });
+    m_platform->initTray();
 
     m_clockTimer = new QTimer(this);
     connect(m_clockTimer, &QTimer::timeout, this, [this]() {
@@ -96,7 +110,8 @@ void MainWindow::setupUi()
             this, &MainWindow::loadJournal);
     connect(fileMenu->addAction("Импорт записей из TSV…"), &QAction::triggered,
             this, &MainWindow::importFromTsv);
-    connect(fileMenu->addAction("Сохранить сводку (Ctrl+S)"), &QAction::triggered,
+    const auto saveKeys = QKeySequence(QKeySequence::Save).toString(QKeySequence::NativeText);
+    connect(fileMenu->addAction(QStringLiteral("Сохранить сводку (%1)").arg(saveKeys)), &QAction::triggered,
             this, &MainWindow::exportSummary);
     QAction *exitAction = fileMenu->addAction("Выход");
     connect(exitAction, &QAction::triggered, this, &QWidget::close);
@@ -124,6 +139,16 @@ void MainWindow::setupUi()
 
     QMenu *helpMenu = menuBar()->addMenu("Справка");
     helpMenu->addAction("О программе");
+    connect(helpMenu->addAction("Платформа и пути…"), &QAction::triggered, this, [this] {
+        QMessageBox info(this);
+        info.setWindowTitle("Платформа и пути");
+        info.setTextFormat(Qt::PlainText);
+        info.setText(PlatformServices::runtimeInfo());
+        info.setDetailedText(PlatformServices::pathReport() + QStringLiteral("\n\n")
+                             + PlatformServices::encodingReport() + QStringLiteral("\n\n")
+                             + PlatformServices::hotkeyHint());
+        info.exec();
+    });
 
     QToolBar *toolBar = addToolBar("Главная панель");
     QAction *addAction = toolBar->addAction("Добавить запись");
@@ -208,7 +233,8 @@ void MainWindow::setupUi()
     qApp->installEventFilter(findKey);
     connect(findKey, &FindShortcut::requested, this, &MainWindow::findRecord, Qt::QueuedConnection);
     auto *editMenu = menuBar()->addMenu("Правка");
-    connect(editMenu->addAction("Найти запись (Ctrl+F)"), &QAction::triggered,
+    const auto findKeys = QKeySequence(QKeySequence::Find).toString(QKeySequence::NativeText);
+    connect(editMenu->addAction(QStringLiteral("Найти запись (%1)").arg(findKeys)), &QAction::triggered,
             this, &MainWindow::findRecord);
 
     auto addShortRow = [&](const QString &labelText, AdaptiveLineEdit *edit) {
@@ -473,9 +499,11 @@ void MainWindow::showSleepReminder()
     qDebug() << "[TIMER] Установлен singleShot на 5000 мс";
 
     QTimer::singleShot(5000, this, [this]() {
-        QMessageBox::information(this, "Напоминание",
-                                 "Пора спать! Не забудьте внести запись в дневник.");
-        qDebug() << "[TIMER] singleShot сработал - показано напоминание";
+        const QString title = QStringLiteral("Напоминание");
+        const QString message = QStringLiteral("Пора спать! Не забудьте внести запись в дневник.");
+        if (!m_platform->notify(title, message))
+            QMessageBox::information(this, title, message);
+        qDebug() << "[TIMER] сработало напоминание";
     });
 }
 

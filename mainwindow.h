@@ -15,6 +15,7 @@ class QTableView;
 class QLabel;
 class QSequentialAnimationGroup;
 class QThread;
+class PlatformServices;
 class SleepModel;
 class SleepChartWidget;
 
@@ -75,6 +76,7 @@ private:
     QLabel *m_recordNotification;
     QSequentialAnimationGroup *m_notificationAnimation;
     QThread *m_importThread = nullptr;
+    PlatformServices *m_platform;
 
     AdaptiveLineEdit *m_dateEdit;
     AdaptiveLineEdit *m_sleepTimeEdit;
