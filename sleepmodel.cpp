@@ -162,6 +162,13 @@ void SleepModel::clear()
     qDebug() << "[MODEL] clear: модель очищена";
 }
 
+void SleepModel::replaceRecords(const QList<SleepRecord> &records)
+{
+    beginResetModel();
+    m_records = records;
+    endResetModel();
+}
+
 int SleepModel::durationMinutes(const SleepRecord &rec)
 {
     int mins = rec.sleepTime.secsTo(rec.wakeTime) / 60;

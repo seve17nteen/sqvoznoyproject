@@ -40,6 +40,8 @@ public:
     // CRUD
     void addRecord(const SleepRecord &rec);
     void addRecords(const QList<SleepRecord> &records);
+    void replaceRecords(const QList<SleepRecord> &records);
+    const QList<SleepRecord> &records() const { return m_records; }
     bool removeRecord(int row);
     void clear();
 
@@ -50,7 +52,7 @@ public:
     static QString formatDuration(int minutes);       // "7 ч 30 мин"
 
 private:
-    QVector<SleepRecord> m_records;
+    QList<SleepRecord> m_records;
 };
 
 Q_DECLARE_METATYPE(SleepRecord)
