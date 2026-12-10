@@ -67,7 +67,7 @@ void SleepDelegate::setEditorData(QWidget *editor, const QModelIndex &index) con
     } else if (auto *le = qobject_cast<QLineEdit*>(editor)) {
         le->setText(v.toString());
     }
-    qDebug() << "[EDITOR] setEditorData:" << v;
+    qDebug() << "[EDITOR] подготовлен редактор колонки" << index.column();
 }
 
 void SleepDelegate::setModelData(QWidget *editor, QAbstractItemModel *model,

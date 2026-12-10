@@ -8,6 +8,7 @@
 #include "sleepshare.h"
 #include "sleepcsv.h"
 #include "weatherclient.h"
+#include "logger.h"
 
 #include <QApplication>
 #include <QMenuBar>
@@ -34,6 +35,8 @@
 #include <QSequentialAnimationGroup>
 #include <QProgressDialog>
 #include <QThread>
+#include <QRegularExpression>
+#include <QRegularExpressionValidator>
 #include <QStringList>
 
 
@@ -107,6 +110,11 @@ void MainWindow::setupUi()
             this, &MainWindow::setComfortableMode);
 
     QMenu *debugMenu = menuBar()->addMenu("Отладка");
+    connect(debugMenu->addAction("Путь к журналу"), &QAction::triggered, this, [this] {
+        const auto path = Logger::filePath();
+        QMessageBox::information(this, "Диагностический журнал",
+            path.isEmpty() ? QStringLiteral("Журнал недоступен.") : path);
+    });
     connect(debugMenu->addAction("Заметка: тянуть/фикс."), &QAction::triggered,
             this, &MainWindow::toggleNotePolicy);
     connect(debugMenu->addAction("Дамп политик"), &QAction::triggered,
@@ -173,6 +181,11 @@ void MainWindow::setupUi()
     m_dateEdit->setPlaceholderText("ДД.ММ.ГГГГ");
     m_sleepTimeEdit->setPlaceholderText("ЧЧ:ММ");
     m_wakeTimeEdit->setPlaceholderText("ЧЧ:ММ");
+    const QRegularExpression datePattern(QStringLiteral("[0-9]{2}\\.[0-9]{2}\\.[0-9]{4}"));
+    const QRegularExpression timePattern(QStringLiteral("([01][0-9]|2[0-3]):[0-5][0-9]"));
+    m_dateEdit->setValidator(new QRegularExpressionValidator(datePattern, m_dateEdit));
+    for (auto *edit : {m_sleepTimeEdit, m_wakeTimeEdit})
+        edit->setValidator(new QRegularExpressionValidator(timePattern, edit));
 
     auto *dateFilter = new DigitFilter(this, ".");
     auto *timeFilter = new DigitFilter(this, ":");
@@ -237,6 +250,8 @@ void MainWindow::setupUi()
         QMessageBox::warning(this, "Ошибка SQLite", description);
     }, Qt::QueuedConnection);
     const QString storageError = m_model->openStorage();
+    if (storageError.isEmpty())
+        qInfo() << "База SQLite открыта, записей:" << m_model->count();
     if (!storageError.isEmpty()) {
         QTimer::singleShot(0, this, [this, storageError] {
             QMessageBox::warning(this, "Ошибка SQLite",
@@ -340,6 +355,7 @@ void MainWindow::removeSelected()
     // Удаляем из МОДЕЛИ, view обновится сам.
     if (!m_model->removeRecord(cur.row()))
         return;
+    qInfo() << "Удалена запись сна";
     statusBar()->showMessage("Запись удалена", 3000);
 }
 
@@ -355,6 +371,7 @@ void MainWindow::clearAll()
 
     if (!m_model->clear())
         return;
+    qInfo() << "Журнал сна очищен";
     statusBar()->showMessage("Все записи удалены", 3000);
 }
 
@@ -596,10 +613,12 @@ void MainWindow::saveJournal()
     QString error;
     const QString path = SleepStorage::jsonPath();
     if (!SleepStorage::save(path, m_model->records(), error)) {
+        qWarning() << "Не удалось создать резервную копию JSON";
         QMessageBox::warning(this, "Не удалось сохранить журнал", error);
         return;
     }
     statusBar()->showMessage(QStringLiteral("Журнал сохранён в %1").arg(path), 4000);
+    qInfo() << "Сохранена резервная копия JSON, записей:" << m_model->count();
 }
 
 void MainWindow::loadJournal()
@@ -720,7 +739,9 @@ void MainWindow::onAddSleepRecord()
     const QTime sleep = QTime::fromString(m_sleepTimeEdit->text().trimmed(), "HH:mm");
     const QTime wake = QTime::fromString(m_wakeTimeEdit->text().trimmed(), "HH:mm");
 
-    if (!date.isValid() || !sleep.isValid() || !wake.isValid()) {
+    if (!m_dateEdit->hasAcceptableInput() || !m_sleepTimeEdit->hasAcceptableInput()
+        || !m_wakeTimeEdit->hasAcceptableInput() || !date.isValid() || !sleep.isValid() || !wake.isValid()) {
+        qWarning() << "Добавление отклонено: проверьте дату и время";
         QMessageBox::warning(this, "Ошибка",
                              "Проверьте формат:\nдата - ДД.ММ.ГГГГ, время - ЧЧ:ММ");
         return;
@@ -733,6 +754,7 @@ void MainWindow::onAddSleepRecord()
     rec.note = m_noteEdit->toPlainText().trimmed();
     if (!m_model->addRecord(rec))
         return;
+    qInfo() << "Добавлена запись сна";
     showRecordNotification();
 
     m_dateEdit->clear();

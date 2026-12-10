@@ -129,8 +129,7 @@ bool SleepModel::setData(const QModelIndex &index, const QVariant &value, int ro
     else
         emit dataChanged(index, index);
 
-    qDebug() << "[MODEL] setData: строка" << index.row()
-             << "колонка" << index.column() << "->" << value;
+    qInfo() << "[MODEL] обновлена строка" << index.row() << "колонка" << index.column();
     return true;
 }
 
@@ -204,6 +203,12 @@ bool SleepModel::clear()
 
 bool SleepModel::replaceRecords(const QList<SleepRecord> &records)
 {
+#ifndef QT_NO_DEBUG
+    for (const SleepRecord &record : records) {
+        Q_ASSERT_X(record.date.isValid() && record.sleepTime.isValid() && record.wakeTime.isValid(),
+                   "SleepModel::replaceRecords", "В модель передана непроверенная запись");
+    }
+#endif
     if (!persist(records))
         return false;
     beginResetModel();
