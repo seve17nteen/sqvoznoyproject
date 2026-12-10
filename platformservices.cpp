@@ -3,6 +3,7 @@
 #include <QAction>
 #include <QDebug>
 #include <QDir>
+#include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
 #include <QLocale>
@@ -131,7 +132,7 @@ void PlatformServices::initTray()
     connect(showAction, &QAction::triggered, this,
 &PlatformServices::showRequested);
     connect(noteAction, &QAction::triggered, this, [this] {
-        notify(QStringLiteral("PlatformDemo"), QStringLiteral("Уведомление из системного трея"));
+        notify(QGuiApplication::applicationDisplayName(), QStringLiteral("Уведомление из системного трея"));
     });
     connect(quitAction, &QAction::triggered, this,
 &PlatformServices::quitRequested);
@@ -183,7 +184,7 @@ bool PlatformServices::notifyViaDBus(const QString &title, const QString &text)
         QStringLiteral("Notify"));
 
     QVariantList arguments;
-    arguments << QStringLiteral("PlatformDemo")
+    arguments << QGuiApplication::applicationDisplayName()
               << 0u
               << QString()
               << title

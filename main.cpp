@@ -9,6 +9,7 @@ int main(int argc, char *argv[])
     QApplication a(argc, argv);
     QCoreApplication::setOrganizationName("Roman");
     QCoreApplication::setApplicationName("SleepTracker");
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("Трекер сна"));
     QString error;
     const auto dataRoot = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (!Logger::install(dataRoot, &error))
