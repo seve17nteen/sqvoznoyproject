@@ -5,7 +5,9 @@
 #include <QDate>
 #include <QTime>
 #include <QString>
-#include <QVector>
+#include <memory>
+
+class SleepDatabase;
 
 // Одна запись сна.
 struct SleepRecord
@@ -18,15 +20,17 @@ struct SleepRecord
 
 // Модель данных трекера сна. Единственный источник истины:
 // таблица (view) только показывает то, что лежит здесь.
-// Q_OBJECT не нужен: собственных сигналов и слотов нет, используем
-// унаследованные (dataChanged, rowsInserted и т.д.).
 class SleepModel : public QAbstractTableModel
 {
+    Q_OBJECT
+
 public:
     enum Column { DateCol = 0, SleepCol, WakeCol, DurationCol, NoteCol, ColumnCount };
     enum Role { DurationRole = Qt::UserRole + 1 };   // длительность в минутах
 
     explicit SleepModel(QObject *parent = nullptr);
+    ~SleepModel() override;
+    QString openStorage();
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     int columnCount(const QModelIndex &parent = QModelIndex()) const override;
@@ -38,12 +42,12 @@ public:
     Qt::ItemFlags flags(const QModelIndex &index) const override;
 
     // CRUD
-    void addRecord(const SleepRecord &rec);
-    void addRecords(const QList<SleepRecord> &records);
-    void replaceRecords(const QList<SleepRecord> &records);
+    bool addRecord(const SleepRecord &rec);
+    bool addRecords(const QList<SleepRecord> &records);
+    bool replaceRecords(const QList<SleepRecord> &records);
     const QList<SleepRecord> &records() const { return m_records; }
     bool removeRecord(int row);
-    void clear();
+    bool clear();
 
     // Статистика
     int count() const { return int(m_records.size()); }
@@ -51,7 +55,12 @@ public:
     static int durationMinutes(const SleepRecord &rec);
     static QString formatDuration(int minutes);       // "7 ч 30 мин"
 
+signals:
+    void storageError(const QString &description);
+
 private:
+    bool persist(const QList<SleepRecord> &records);
+    std::unique_ptr<SleepDatabase> m_database;
     QList<SleepRecord> m_records;
 };
 

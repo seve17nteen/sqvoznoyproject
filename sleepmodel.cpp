@@ -1,10 +1,43 @@
 #include "sleepmodel.h"
+#include "sleepdatabase.h"
+#include "sleepstorage.h"
 #include <QDebug>
+#include <QFile>
 
 SleepModel::SleepModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
     qDebug() << "[MODEL] создана SleepModel";
+}
+
+SleepModel::~SleepModel() = default;
+
+QString SleepModel::openStorage()
+{
+    const QString path = SleepDatabase::defaultPath();
+    auto database = std::make_unique<SleepDatabase>(path);
+    const bool migrate = !QFile::exists(path) && QFile::exists(SleepStorage::jsonPath());
+    QString error;
+    const auto backup = migrate ? SleepStorage::load(SleepStorage::jsonPath(), error)
+                                : std::optional<QList<SleepRecord>>{};
+    if (migrate && !backup)
+        return error;
+    if (!database->open() || (backup && !database->replace(*backup)))
+        return database->error();
+    const auto records = database->load();
+    if (!records)
+        return database->error();
+    replaceRecords(*records);
+    m_database = std::move(database);
+    return {};
+}
+
+bool SleepModel::persist(const QList<SleepRecord> &records)
+{
+    if (!m_database || m_database->replace(records))
+        return true;
+    emit storageError(m_database->error());
+    return false;
 }
 
 int SleepModel::rowCount(const QModelIndex &parent) const
@@ -56,7 +89,8 @@ bool SleepModel::setData(const QModelIndex &index, const QVariant &value, int ro
         || index.row() < 0 || index.row() >= m_records.size())
         return false;
 
-    SleepRecord &r = m_records[index.row()];
+    auto updated = m_records;
+    SleepRecord &r = updated[index.row()];
 
     switch (index.column()) {
     case DateCol: {
@@ -83,6 +117,10 @@ bool SleepModel::setData(const QModelIndex &index, const QVariant &value, int ro
     default:
         return false;
     }
+
+    if (!persist(updated))
+        return false;
+    m_records = updated;
 
     // Время засыпания/пробуждения меняет и длительность (колонки идут подряд).
     if (index.column() == SleepCol || index.column() == WakeCol)
@@ -123,50 +161,55 @@ Qt::ItemFlags SleepModel::flags(const QModelIndex &index) const
     return f;
 }
 
-void SleepModel::addRecord(const SleepRecord &rec)
+bool SleepModel::addRecord(const SleepRecord &rec)
 {
-    const int row = int(m_records.size());
-    beginInsertRows(QModelIndex(), row, row);   // сообщаем view ДО изменения
-    m_records.append(rec);
-    endInsertRows();                            // ...и ПОСЛЕ: сигнал rowsInserted
-    qDebug() << "[MODEL] addRecord: всего записей" << m_records.size();
+    return addRecords({rec});
 }
 
 bool SleepModel::removeRecord(int row)
 {
     if (row < 0 || row >= m_records.size())
         return false;
+    auto updated = m_records;
+    updated.removeAt(row);
+    if (!persist(updated))
+        return false;
     beginRemoveRows(QModelIndex(), row, row);
-    m_records.removeAt(row);
+    m_records = updated;
     endRemoveRows();
     qDebug() << "[MODEL] removeRecord: удалена строка" << row
              << ", осталось" << m_records.size();
     return true;
 }
 
-void SleepModel::addRecords(const QList<SleepRecord> &records)
+bool SleepModel::addRecords(const QList<SleepRecord> &records)
 {
     if (records.isEmpty())
-        return;
+        return true;
     const int first = rowCount();
+    auto updated = m_records;
+    updated.append(records);
+    if (!persist(updated))
+        return false;
     beginInsertRows({}, first, first + int(records.size()) - 1);
-    m_records.append(records);
+    m_records = updated;
     endInsertRows();
+    return true;
 }
 
-void SleepModel::clear()
+bool SleepModel::clear()
 {
-    beginResetModel();
-    m_records.clear();
-    endResetModel();                            // сигнал modelReset
-    qDebug() << "[MODEL] clear: модель очищена";
+    return replaceRecords({});
 }
 
-void SleepModel::replaceRecords(const QList<SleepRecord> &records)
+bool SleepModel::replaceRecords(const QList<SleepRecord> &records)
 {
+    if (!persist(records))
+        return false;
     beginResetModel();
     m_records = records;
     endResetModel();
+    return true;
 }
 
 int SleepModel::durationMinutes(const SleepRecord &rec)
