@@ -42,6 +42,9 @@ cmake --install build-linux --prefix "$PWD/dist/linux"
 
 ## Проверки и материалы
 
+- [Релиз v1.0 и дистрибутивы](https://github.com/seve17nteen/sqvoznoyproject/releases/tag/v1.0) · [Презентация](docs/SleepTracker-v1.0-defense.pptx)
+- [Проверка дистрибутивов Windows и Ubuntu](https://github.com/seve17nteen/sqvoznoyproject/actions/runs/50110577100) · [Скриншоты обеих ОС](docs/screenshots/README.md)
+
 - [Скриншоты Linux / WSLg](docs/screenshots/README.md) фиксируют предыдущий запуск SleepTracker с тестовым журналом: добавление, правка, удаление, повторное открытие и системное/резервное напоминание.
 - [CI проекта лабораторных](https://github.com/seve17nteen/labsqt/actions/runs/48663474963/job/149570271702) содержит успешную сборку SleepTracker под Linux. В этом запуске AppImage относится к отдельному **DeployDemo**, а не к SleepTracker.
 - Для финальной проверки на двух ОС используйте [сценарий защиты и чек-лист](docs/defense.md). Архив и скриншоты финальной версии проверяются отдельно от материалов этапов.

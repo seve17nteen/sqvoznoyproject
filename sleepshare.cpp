@@ -5,6 +5,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QNetworkDatagram>
+#include <QNetworkProxy>
 #include <QPushButton>
 #include <QSet>
 #include <QSpinBox>
@@ -27,6 +28,7 @@ SleepShare::SleepShare(SleepModel *model, QWidget *parent)
       m_apply(new QPushButton(tr("Добавить полученные записи"), this))
 {
     setWindowTitle(tr("Обмен журналом по UDP"));
+    m_socket->setProxy(QNetworkProxy::NoProxy);
     setAttribute(Qt::WA_DeleteOnClose);
     auto *layout = new QFormLayout(this);
     m_localPort->setRange(1024, 65535);
@@ -72,6 +74,13 @@ void SleepShare::send()
     const auto packet = prefix + SleepStorage::toJson(m_model->records());
     if (packet.size() > maxDatagram) {
         m_status->setText(tr("Журнал больше 60 КиБ. Передайте его как файл JSON."));
+        return;
+    }
+    // A sender need not open the configured receive port. Bind an ephemeral
+    // IPv4 endpoint on first send; keep an already-open receive port unchanged.
+    if (m_socket->state() == QAbstractSocket::UnconnectedState
+        && !m_socket->bind(QHostAddress::AnyIPv4, quint16(0))) {
+        m_status->setText(m_socket->errorString());
         return;
     }
     if (m_socket->writeDatagram(packet, host, quint16(m_remotePort->value())) != packet.size()) {

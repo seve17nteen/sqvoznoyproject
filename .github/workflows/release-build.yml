@@ -74,3 +74,30 @@ jobs:
             dist/SleepTracker-v1.0-*
             dist/${{ matrix.platform }}-smoke.png
           if-no-files-found: error
+
+  publish:
+    needs: package
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v1.0-publish'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          pattern: SleepTracker-*
+          merge-multiple: true
+      - name: Publish v1.0 with checked artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release-assets
+          for asset in SleepTracker-v1.0-windows.zip SleepTracker-v1.0-linux.tar.gz windows-smoke.png linux-smoke.png; do
+            test -s "$asset"
+          done
+          test -s ../docs/SleepTracker-v1.0-defense.pptx
+          sha256sum SleepTracker-v1.0-windows.zip SleepTracker-v1.0-linux.tar.gz > SHA256SUMS.txt
+          gh release create v1.0 SleepTracker-v1.0-windows.zip SleepTracker-v1.0-linux.tar.gz \
+            windows-smoke.png linux-smoke.png SHA256SUMS.txt ../docs/SleepTracker-v1.0-defense.pptx \
+            --target "${{ github.sha }}" --title "SleepTracker v1.0" --notes-file ../docs/release-notes.md
