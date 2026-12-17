@@ -26,6 +26,7 @@ SOURCES += \
     sleepimport.cpp \
     sleepmodel.cpp \
     sleepshare.cpp \
+    sleepxml.cpp \
     sleepstorage.cpp \
     weatherclient.cpp \
     weatherdata.cpp
@@ -43,6 +44,7 @@ HEADERS += \
     sleepimport.h \
     sleepmodel.h \
     sleepshare.h \
+    sleepxml.h \
     sleepstorage.h \
     weatherclient.h \
     weatherdata.h \

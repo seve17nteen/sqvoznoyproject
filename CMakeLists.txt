@@ -20,6 +20,7 @@ qt_add_executable(SleepTracker
     sleepmodel.cpp sleepmodel.h
     sleepshare.cpp sleepshare.h
     sleepstorage.cpp sleepstorage.h
+    sleepxml.cpp sleepxml.h
     weatherclient.cpp weatherclient.h
     weatherdata.cpp weatherdata.h
     widgets.h
@@ -27,6 +28,9 @@ qt_add_executable(SleepTracker
 )
 
 target_compile_features(SleepTracker PRIVATE cxx_std_17)
+if(MSVC)
+    target_compile_options(SleepTracker PRIVATE /utf-8)
+endif()
 target_compile_definitions(SleepTracker PRIVATE QT_MESSAGELOGCONTEXT)
 target_link_libraries(SleepTracker PRIVATE Qt6::Widgets Qt6::Sql Qt6::Network Qt6::Svg)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

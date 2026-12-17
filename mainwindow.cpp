@@ -7,6 +7,7 @@
 #include "sleepstorage.h"
 #include "sleepshare.h"
 #include "sleepcsv.h"
+#include "sleepxml.h"
 #include "weatherclient.h"
 #include "logger.h"
 #include "platformservices.h"
@@ -31,6 +32,7 @@
 #include <QInputDialog>
 #include <QIcon>
 #include <QSaveFile>
+#include <QSettings>
 #include <QShortcut>
 #include <QGraphicsOpacityEffect>
 #include <QPropertyAnimation>
@@ -47,6 +49,13 @@ MainWindow::MainWindow(QWidget *parent)
     , m_platform(new PlatformServices(this))
 {
     setupUi();
+    const QSettings settings;
+    restoreGeometry(settings.value(QStringLiteral("window/geometry")).toByteArray());
+    const auto displayMode = settings.value(QStringLiteral("window/displayMode")).toString();
+    if (displayMode == QStringLiteral("compact"))
+        setCompactMode();
+    else if (displayMode == QStringLiteral("comfortable"))
+        setComfortableMode();
     setWindowIcon(QIcon(":/icons/app.svg"));
     connect(m_platform, &PlatformServices::showRequested, this, [this] {
         showNormal();
@@ -68,6 +77,8 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow()
 {
+    QSettings settings;
+    settings.setValue(QStringLiteral("window/geometry"), saveGeometry());
     if (m_importThread) {
         m_importThread->requestInterruption();
         m_importThread->quit();
@@ -88,13 +99,17 @@ void MainWindow::setupUi()
     QMenu *fileMenu = menuBar()->addMenu("Файл");
     QMenu *exchange = fileMenu->addMenu("Импорт и экспорт");
     connect(exchange->addAction("Экспорт журнала в JSON…"), &QAction::triggered,
-            this, [this] { exportJournal(false); });
+            this, [this] { exportJournal(JournalFormat::Json); });
     connect(exchange->addAction("Экспорт журнала в CSV…"), &QAction::triggered,
-            this, [this] { exportJournal(true); });
+            this, [this] { exportJournal(JournalFormat::Csv); });
+    connect(exchange->addAction("Экспорт журнала в XML…"), &QAction::triggered,
+            this, [this] { exportJournal(JournalFormat::Xml); });
     connect(exchange->addAction("Импорт записей из JSON…"), &QAction::triggered,
-            this, [this] { importJournal(false); });
+            this, [this] { importJournal(JournalFormat::Json); });
     connect(exchange->addAction("Импорт записей из CSV…"), &QAction::triggered,
-            this, [this] { importJournal(true); });
+            this, [this] { importJournal(JournalFormat::Csv); });
+    connect(exchange->addAction("Импорт записей из XML…"), &QAction::triggered,
+            this, [this] { importJournal(JournalFormat::Xml); });
     connect(fileMenu->addAction("Обмен журналом по UDP…"), &QAction::triggered, this, [this] {
         if (auto *existing = findChild<SleepShare *>()) {
             existing->show();
@@ -427,6 +442,7 @@ void MainWindow::setCompactMode()
 {
     m_rootLayout->setContentsMargins(8, 8, 8, 8);
     m_rootLayout->setSpacing(4);
+    QSettings().setValue(QStringLiteral("window/displayMode"), QStringLiteral("compact"));
     qDebug() << "[MARGIN] компактный: margins=8, spacing=4";
 }
 
@@ -434,6 +450,7 @@ void MainWindow::setComfortableMode()
 {
     m_rootLayout->setContentsMargins(24, 24, 24, 24);
     m_rootLayout->setSpacing(12);
+    QSettings().setValue(QStringLiteral("window/displayMode"), QStringLiteral("comfortable"));
     qDebug() << "[MARGIN] развёрнутый: margins=24, spacing=12";
 }
 
@@ -568,6 +585,7 @@ void MainWindow::showWeather()
     auto *layout = new QFormLayout(dialog);
     auto *city = new QLineEdit(dialog);
     city->setMaxLength(100);
+    city->setText(QSettings().value(QStringLiteral("weather/lastCity")).toString());
     city->setPlaceholderText("Например, Москва");
     auto *fetch = new QPushButton("Обновить погоду", dialog);
     auto *cached = new QPushButton("Показать из кэша", dialog);
@@ -580,19 +598,25 @@ void MainWindow::showWeather()
     dialog->setMinimumWidth(420);
 
     auto *client = new WeatherClient(dialog);
-    auto loadCached = [client, city, result] {
+    auto rememberCity = [city] {
+        const auto name = city->text().trimmed();
+        if (!name.isEmpty())
+            QSettings().setValue(QStringLiteral("weather/lastCity"), name);
+        return name;
+    };
+    auto loadCached = [client, rememberCity, result] {
         WeatherData data;
         QString error;
         QDateTime savedAt;
-        if (!client->loadFromCache(city->text().trimmed(), &data, &error, &savedAt)) {
+        if (!client->loadFromCache(rememberCity(), &data, &error, &savedAt)) {
             result->setText(error);
             return;
         }
         result->setText(QStringLiteral("%1\nКэш от %2. Источник: Open-Meteo")
                         .arg(data.summary(), savedAt.toLocalTime().toString("dd.MM.yyyy HH:mm")));
     };
-    connect(fetch, &QPushButton::clicked, dialog, [client, city] {
-        client->requestWeather(city->text());
+    connect(fetch, &QPushButton::clicked, dialog, [client, rememberCity] {
+        client->requestWeather(rememberCity());
     });
     connect(cached, &QPushButton::clicked, dialog, loadCached);
     connect(client, &WeatherClient::stageChanged, result, &QLabel::setText);
@@ -605,29 +629,54 @@ void MainWindow::showWeather()
     dialog->show();
 }
 
-void MainWindow::exportJournal(bool csv)
+QString MainWindow::journalSuffix(JournalFormat format)
+{
+    switch (format) {
+    case JournalFormat::Csv: return QStringLiteral("csv");
+    case JournalFormat::Xml: return QStringLiteral("xml");
+    case JournalFormat::Json: return QStringLiteral("json");
+    }
+    return {};
+}
+
+QString MainWindow::journalFilter(JournalFormat format)
+{
+    const auto suffix = journalSuffix(format);
+    return QStringLiteral("%1 (*.%2)").arg(suffix.toUpper(), suffix);
+}
+
+void MainWindow::exportJournal(JournalFormat format)
 {
     const auto path = QFileDialog::getSaveFileName(this, "Экспорт журнала",
-        csv ? "sleep-log.csv" : "sleep-log.json", csv ? "CSV (*.csv)" : "JSON (*.json)");
+        QStringLiteral("sleep-log.%1").arg(journalSuffix(format)), journalFilter(format));
     if (path.isEmpty())
         return;
     QString error;
-    const bool saved = csv ? SleepCsv::save(path, m_model->records(), error)
-                           : SleepStorage::save(path, m_model->records(), error);
+    bool saved = false;
+    switch (format) {
+    case JournalFormat::Csv: saved = SleepCsv::save(path, m_model->records(), error); break;
+    case JournalFormat::Xml: saved = SleepXml::save(path, m_model->records(), error); break;
+    case JournalFormat::Json: saved = SleepStorage::save(path, m_model->records(), error); break;
+    }
     if (saved)
         statusBar()->showMessage("Журнал экспортирован", 4000);
     else
         QMessageBox::warning(this, "Ошибка экспорта", error);
 }
 
-void MainWindow::importJournal(bool csv)
+void MainWindow::importJournal(JournalFormat format)
 {
     const auto path = QFileDialog::getOpenFileName(this, "Импорт записей",
-        {}, csv ? "CSV (*.csv)" : "JSON (*.json)");
+        {}, journalFilter(format));
     if (path.isEmpty())
         return;
     QString error;
-    const auto records = csv ? SleepCsv::load(path, error) : SleepStorage::load(path, error);
+    std::optional<QList<SleepRecord>> records;
+    switch (format) {
+    case JournalFormat::Csv: records = SleepCsv::load(path, error); break;
+    case JournalFormat::Xml: records = SleepXml::load(path, error); break;
+    case JournalFormat::Json: records = SleepStorage::load(path, error); break;
+    }
     if (!records) {
         QMessageBox::warning(this, "Ошибка импорта", error);
         return;

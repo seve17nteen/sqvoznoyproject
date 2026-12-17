@@ -58,11 +58,15 @@ private slots:
     void saveJournal();
     void loadJournal();
     void showWeather();
-    void exportJournal(bool csv);
-    void importJournal(bool csv);
 
 private:
+    enum class JournalFormat { Json, Csv, Xml };
+
     void setupUi();
+    void exportJournal(JournalFormat format);
+    void importJournal(JournalFormat format);
+    static QString journalFilter(JournalFormat format);
+    static QString journalSuffix(JournalFormat format);
     static QString policyName(QSizePolicy::Policy p);
 
     QWidget *m_centralWidget;
