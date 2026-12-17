@@ -42,3 +42,8 @@ set_target_properties(SleepTracker PROPERTIES WIN32_EXECUTABLE TRUE)
 install(TARGETS SleepTracker RUNTIME DESTINATION bin)
 qt_generate_deploy_app_script(TARGET SleepTracker OUTPUT_SCRIPT deploy_script NO_UNSUPPORTED_PLATFORM_ERROR)
 install(SCRIPT "${deploy_script}")
+
+# Keep a headless Qt platform available for package smoke tests on Linux.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET Qt6::QOffscreenIntegrationPlugin)
+    install(FILES "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>" DESTINATION plugins/platforms)
+endif()

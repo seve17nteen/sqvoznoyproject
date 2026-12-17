@@ -46,7 +46,7 @@ static int smokeTest(const QString &screenshot)
             result = 6;
         MainWindow reopened;
         const auto *model = reopened.findChild<SleepModel *>();
-        if (!model || model->count() != 2 || model->averageMinutes() != 420)
+        if (!result && (!model || model->count() != 2 || model->averageMinutes() != 420))
             result = 4;
     }
     QSettings settings;
@@ -61,6 +61,7 @@ int main(int argc, char *argv[])
     QApplication a(argc, argv);
     QCoreApplication::setOrganizationName("Roman");
     QCoreApplication::setApplicationName("SleepTracker");
+    QCoreApplication::setApplicationVersion(QStringLiteral("1.0"));
     QGuiApplication::setApplicationDisplayName(QStringLiteral("Трекер сна"));
     const auto args = a.arguments();
     if (args.size() == 3 && args.at(1) == QStringLiteral("--release-smoke"))

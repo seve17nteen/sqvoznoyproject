@@ -135,9 +135,15 @@ void MainWindow::setupUi()
     connect(viewMenu->addAction("Погода в городе…"), &QAction::triggered,
             this, &MainWindow::showWeather);
     connect(viewMenu->addAction("Компактный"), &QAction::triggered,
-            this, &MainWindow::setCompactMode);
+            this, [this] {
+                setCompactMode();
+                QSettings().setValue(QStringLiteral("window/displayMode"), QStringLiteral("compact"));
+            });
     connect(viewMenu->addAction("Развёрнутый"), &QAction::triggered,
-            this, &MainWindow::setComfortableMode);
+            this, [this] {
+                setComfortableMode();
+                QSettings().setValue(QStringLiteral("window/displayMode"), QStringLiteral("comfortable"));
+            });
 
     QMenu *debugMenu = menuBar()->addMenu("Отладка");
     connect(debugMenu->addAction("Путь к журналу"), &QAction::triggered, this, [this] {
@@ -153,7 +159,11 @@ void MainWindow::setupUi()
             this, &MainWindow::dumpSizes);
 
     QMenu *helpMenu = menuBar()->addMenu("Справка");
-    helpMenu->addAction("О программе");
+    connect(helpMenu->addAction("О программе"), &QAction::triggered, this, [this] {
+        QMessageBox::about(this, QStringLiteral("О программе"),
+            QStringLiteral("SleepTracker %1\nЖурнал сна и статистика. Учебный сквозной проект Qt/C++.")
+                .arg(QCoreApplication::applicationVersion()));
+    });
     connect(helpMenu->addAction("Платформа и пути…"), &QAction::triggered, this, [this] {
         QMessageBox info(this);
         info.setWindowTitle("Платформа и пути");
@@ -442,7 +452,6 @@ void MainWindow::setCompactMode()
 {
     m_rootLayout->setContentsMargins(8, 8, 8, 8);
     m_rootLayout->setSpacing(4);
-    QSettings().setValue(QStringLiteral("window/displayMode"), QStringLiteral("compact"));
     qDebug() << "[MARGIN] компактный: margins=8, spacing=4";
 }
 
@@ -450,7 +459,6 @@ void MainWindow::setComfortableMode()
 {
     m_rootLayout->setContentsMargins(24, 24, 24, 24);
     m_rootLayout->setSpacing(12);
-    QSettings().setValue(QStringLiteral("window/displayMode"), QStringLiteral("comfortable"));
     qDebug() << "[MARGIN] развёрнутый: margins=24, spacing=12";
 }
 

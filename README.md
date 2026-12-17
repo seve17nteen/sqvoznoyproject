@@ -15,7 +15,7 @@
 ```powershell
 cmake -S . -B build-windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64
 cmake --build build-windows
-cmake --install build-windows --prefix dist/windows
+cmake --install build-windows --prefix "$PWD/dist/windows"
 .\dist\windows\bin\SleepTracker.exe
 ```
 
@@ -26,7 +26,7 @@ cmake --install build-windows --prefix dist/windows
 ```bash
 cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-linux
-cmake --install build-linux --prefix dist/linux
+cmake --install build-linux --prefix "$PWD/dist/linux"
 ./dist/linux/bin/SleepTracker
 ```
 

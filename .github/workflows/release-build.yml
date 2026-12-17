@@ -42,7 +42,7 @@ jobs:
         run: |
           cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-release --parallel 2
-          cmake --install build-release --prefix dist/${{ matrix.platform }}
+          cmake --install build-release --prefix "${{ github.workspace }}/dist/${{ matrix.platform }}"
       - name: Smoke-test Windows bundle with no Qt on PATH
         if: runner.os == 'Windows'
         shell: pwsh
