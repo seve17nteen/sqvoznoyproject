@@ -1,0 +1,76 @@
+name: SleepTracker release build
+on:
+  pull_request:
+  push:
+    branches: [main, "release/**"]
+    tags: ["v1.0"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            platform: windows
+            arch: win64_msvc2022_64
+          - os: ubuntu-24.04
+            platform: linux
+            arch: linux_gcc_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          arch: ${{ matrix.arch }}
+      - name: Configure MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxcb-cursor0
+      - name: Build and deploy
+        run: |
+          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-release --parallel 2
+          cmake --install build-release --prefix dist/${{ matrix.platform }}
+      - name: Smoke-test Windows bundle with no Qt on PATH
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bin = (Resolve-Path dist/windows/bin).Path
+          $env:PATH = "$bin;$env:SystemRoot\System32;$env:SystemRoot"
+          'QT_PLUGIN_PATH','QT_QPA_PLATFORM_PLUGIN_PATH','QML2_IMPORT_PATH' | ForEach-Object { Remove-Item "Env:$_" -ErrorAction SilentlyContinue }
+          $shot = Join-Path (Get-Location) 'dist/windows-smoke.png'
+          $process = Start-Process -FilePath "$bin\SleepTracker.exe" -ArgumentList @('--release-smoke', ('"' + $shot + '"')) -Wait -PassThru
+          if ($process.ExitCode -ne 0 -or !(Test-Path $shot)) { throw "Windows deployed smoke test failed: $($process.ExitCode)" }
+      - name: Smoke-test Linux bundle with no Qt kit in search paths
+        if: runner.os == 'Linux'
+        run: |
+          env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH -u QML2_IMPORT_PATH \
+            PATH=/usr/bin:/bin QT_QPA_PLATFORM=xcb xvfb-run -a \
+            ./dist/linux/bin/SleepTracker --release-smoke "$PWD/dist/linux-smoke.png"
+          test -s dist/linux-smoke.png
+      - name: Archive distribution
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist/windows -DestinationPath dist/SleepTracker-v1.0-windows.zip
+      - name: Archive distribution
+        if: runner.os == 'Linux'
+        run: tar -C dist -czf dist/SleepTracker-v1.0-linux.tar.gz linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SleepTracker-${{ matrix.platform }}
+          path: |
+            dist/SleepTracker-v1.0-*
+            dist/${{ matrix.platform }}-smoke.png
+          if-no-files-found: error
