@@ -92,7 +92,7 @@ int main(int argc, char **argv)
         return 7;
     const auto payload = "sleep-log/1\n" + SleepStorage::toJson(source.records());
     QByteArray frame(4, char(0));
-    qToBigEndian<quint32>(payload.size(), frame.data());
+    qToBigEndian<quint32>(quint32(payload.size()), frame.data());
     frame += payload;
     raw.write(frame.left(2));
     raw.flush();
