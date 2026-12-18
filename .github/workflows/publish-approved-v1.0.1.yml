@@ -1,0 +1,35 @@
+name: Publish approved SleepTracker v1.0.1
+on:
+  push:
+    branches:
+      - publish/sleeptracker-v1.0.1
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 51dd9560950621bf9c952f18e0eef87e96e8cf7d
+      - name: Confirm build provenance and publish archived release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: 51dd9560950621bf9c952f18e0eef87e96e8cf7d
+          TESTED_RUN: "50250057472"
+        run: |
+          set -euo pipefail
+          test "$(gh run view "$TESTED_RUN" --repo "$GITHUB_REPOSITORY" --json headSha --jq .headSha)" = "$TESTED_SHA"
+          test "$(gh run view "$TESTED_RUN" --repo "$GITHUB_REPOSITORY" --json conclusion --jq .conclusion)" = success
+          gh run download "$TESTED_RUN" --repo "$GITHUB_REPOSITORY" --name SleepTracker-windows --dir assets
+          gh run download "$TESTED_RUN" --repo "$GITHUB_REPOSITORY" --name SleepTracker-linux --dir assets
+          cd assets
+          for asset in SleepTracker-v1.0.1-windows.zip SleepTracker-v1.0.1-linux.tar.gz windows-smoke.png linux-smoke.png; do
+            test -s "$asset"
+          done
+          sha256sum SleepTracker-v1.0.1-windows.zip SleepTracker-v1.0.1-linux.tar.gz > SHA256SUMS.txt
+          gh release create v1.0.1 --repo "$GITHUB_REPOSITORY" --target "$TESTED_SHA" \
+            --title "SleepTracker v1.0.1" --notes-file ../docs/release-notes.md \
+            SleepTracker-v1.0.1-windows.zip SleepTracker-v1.0.1-linux.tar.gz windows-smoke.png linux-smoke.png SHA256SUMS.txt
