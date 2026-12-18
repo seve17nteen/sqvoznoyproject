@@ -17,7 +17,16 @@
 #include <QDBusMessage>
 #endif
 
-PlatformServices::PlatformServices(QObject *parent)
+namespace {
+#if defined(Q_OS_WIN)
+constexpr int TRAY_TIMEOUT_MS = 5000;
+#endif
+#if defined(Q_OS_LINUX) && defined(USE_DBUS_NOTIFICATIONS)
+constexpr int DBUS_REPLY_TIMEOUT_MS = 800;
+#endif
+}
+
+PlatformServices::PlatformServices(QWidget *parent)
     : QObject(parent)
 {
 }
@@ -26,7 +35,8 @@ PlatformServices::~PlatformServices()
 {
     if (m_tray)
         m_tray->setContextMenu(nullptr);
-    delete m_trayMenu;
+    // The main window owns the menu; QPointer covers either teardown order.
+    delete m_trayMenu.data();
 }
 
 QString PlatformServices::platformName()
@@ -117,14 +127,17 @@ void PlatformServices::initTray()
 {
     // Проверка во время работы: трей может отсутствовать в сессии,
     // даже если поддержка собрана.
-    if (!QSystemTrayIcon::isSystemTrayAvailable()) {
+    if (m_tray)
+        return;
+    auto *owner = qobject_cast<QWidget *>(parent());
+    if (!owner || !QSystemTrayIcon::isSystemTrayAvailable()) {
         emit logLine(QStringLiteral("Трей недоступен в этой сессии: уведомления и сворачивание "
                                     "пойдут запасным путём"));
         return;
     }
 
     m_tray = new QSystemTrayIcon(QIcon(QStringLiteral(":/icons/app.svg")), this);
-    m_trayMenu = new QMenu();
+    m_trayMenu = new QMenu(owner);
     QAction *showAction = m_trayMenu->addAction(QStringLiteral("Показать окно"));
     QAction *noteAction = m_trayMenu->addAction(QStringLiteral("Проверочное уведомление"));
     QAction *quitAction = m_trayMenu->addAction(QStringLiteral("Выход"));
@@ -143,7 +156,7 @@ QSystemTrayIcon::DoubleClick)
             emit showRequested();
     });
 
-    m_tray->setContextMenu(m_trayMenu);
+    m_tray->setContextMenu(m_trayMenu.data());
     m_tray->show();
     emit logLine(QStringLiteral("Системный трей инициализирован"));
 }
@@ -157,7 +170,7 @@ bool PlatformServices::notify(const QString &title, const QString &text)
 {
 #if defined(Q_OS_WIN)
     if (m_tray && QSystemTrayIcon::supportsMessages()) {
-        m_tray->showMessage(title, text, m_tray->icon(), 5000);
+        m_tray->showMessage(title, text, m_tray->icon(), TRAY_TIMEOUT_MS);
         emit logLine(QStringLiteral("Уведомление показано через системный трей"));
         return true;
     }
@@ -174,6 +187,7 @@ bool PlatformServices::notify(const QString &title, const QString &text)
     return false;
 }
 
+// Use the freedesktop notification service; an error triggers the caller fallback.
 bool PlatformServices::notifyViaDBus(const QString &title, const QString &text)
 {
 #if defined(Q_OS_LINUX) && defined(USE_DBUS_NOTIFICATIONS)
@@ -194,7 +208,7 @@ bool PlatformServices::notifyViaDBus(const QString &title, const QString &text)
               << -1;
     message.setArguments(arguments);
 
-    const QDBusMessage reply = QDBusConnection::sessionBus().call(message, QDBus::Block, 800);
+    const QDBusMessage reply = QDBusConnection::sessionBus().call(message, QDBus::Block, DBUS_REPLY_TIMEOUT_MS);
     if (reply.type() == QDBusMessage::ErrorMessage) {
         emit logLine(QStringLiteral("Шина рабочего стола ответила ошибкой: %1")
                      .arg(reply.errorMessage()));

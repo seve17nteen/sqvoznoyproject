@@ -1,5 +1,5 @@
 #include "mainwindow.h"
-#include "logger.h"
+#include "release_smoke.h"
 #include "sleepmodel.h"
 #include "sleepxml.h"
 #include "sleepcsv.h"
@@ -10,6 +10,11 @@
 #include <QApplication>
 #include <QStandardPaths>
 #include <QDir>
+#include <QComboBox>
+#include <QMessageBox>
+#include <QTableView>
+#include <QTcpServer>
+#include "sleepchart.h"
 #include <QEventLoop>
 #include <QFile>
 #include <QLabel>
@@ -17,6 +22,7 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QThread>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUdpSocket>
 #include <QPixmap>
@@ -54,7 +60,7 @@ static bool testImportWorker(const QString &path)
     return passed;
 }
 
-static bool testUdp(SleepModel *source)
+static bool testShare(SleepModel *source, bool viaTcp)
 {
     SleepModel received;
     SleepShare sender(source), receiver(&received);
@@ -69,16 +75,27 @@ static bool testUdp(SleepModel *source)
     };
     QUdpSocket probe;
     probe.setProxy(QNetworkProxy::NoProxy);
+    QTcpServer tcpProbe;
+    tcpProbe.setProxy(QNetworkProxy::NoProxy);
+    if (viaTcp) {
+        auto *senderProtocol = sender.findChild<QComboBox *>();
+        auto *receiverProtocol = receiver.findChild<QComboBox *>();
+        if (!senderProtocol || !receiverProtocol)
+            return false;
+        senderProtocol->setCurrentIndex(1);
+        receiverProtocol->setCurrentIndex(1);
+    }
     const auto portsIn = receiver.findChildren<QSpinBox *>();
     const auto portsOut = sender.findChildren<QSpinBox *>();
     auto *listen = button(receiver, QStringLiteral("Открыть порт приёма"));
     auto *send = button(sender, QStringLiteral("Отправить журнал"));
     auto *apply = button(receiver, QStringLiteral("Добавить полученные записи"));
     if (portsIn.size() != 2 || portsOut.size() != 2 || !listen || !send || !apply
-        || !probe.bind(QHostAddress::LocalHost, quint16(0)))
+        || !(viaTcp ? tcpProbe.listen(QHostAddress::LocalHost, 0) : probe.bind(QHostAddress::LocalHost, quint16(0))))
         return false;
-    const auto port = probe.localPort();
+    const auto port = viaTcp ? tcpProbe.serverPort() : probe.localPort();
     probe.close();
+    tcpProbe.close();
     portsIn.at(0)->setValue(port);
     portsOut.at(1)->setValue(port);
     listen->click();
@@ -105,8 +122,78 @@ static bool testUdp(SleepModel *source)
         && received.averageMinutes() == source->averageMinutes();
 }
 
+// Respond from the nested event loop that runs a modal QMessageBox.
+static void answerMessage(MainWindow &window, QMessageBox::StandardButton answer)
+{
+    QTimer::singleShot(0, &window, [&window, answer] {
+        for (auto *dialog : window.findChildren<QMessageBox *>()) {
+            if (dialog->isVisible()) {
+                if (auto *button = dialog->button(answer))
+                    button->click();
+            }
+        }
+    });
+}
+
+static bool testTableActions(MainWindow &window, SleepModel &model)
+{
+    auto *table = window.findChild<QTableView *>("sleepTable");
+    auto *filter = window.findChild<QComboBox *>("durationFilter");
+    auto *chart = window.findChild<SleepChartWidget *>("sleepChart");
+    QPushButton *remove = nullptr;
+    QPushButton *add = nullptr;
+    for (auto *button : window.findChildren<QPushButton *>()) {
+        if (button->text() == QStringLiteral("Удалить выбранную"))
+            remove = button;
+        if (button->text() == QStringLiteral("Добавить"))
+            add = button;
+    }
+    if (!table || !filter || !chart || !remove || !add)
+        return false;
+
+    // Incomplete form and repeated clicks with no selection must not mutate the journal.
+    constexpr int EMPTY_SELECTION_REPEATS = 12;
+    table->clearSelection();
+    for (int i = 0; i < EMPTY_SELECTION_REPEATS; ++i)
+        remove->click();
+    answerMessage(window, QMessageBox::Ok);
+    add->click();
+    if (model.count() != 2)
+        return false;
+
+    table->sortByColumn(SleepModel::DurationCol, Qt::AscendingOrder);
+    auto *view = table->model();
+    if (view->rowCount() != 2 || view->index(0, SleepModel::DurationCol).data(SleepModel::DurationRole).toInt() != 360)
+        return false;
+    filter->setCurrentIndex(1);
+    if (view->rowCount() != 1 || view->index(0, SleepModel::DurationCol).data(SleepModel::DurationRole).toInt() != 360)
+        return false;
+    filter->setCurrentIndex(2);
+    if (view->rowCount() != 1 || view->index(0, SleepModel::DurationCol).data(SleepModel::DurationRole).toInt() != 480)
+        return false;
+    filter->setCurrentIndex(3);
+    if (view->rowCount() != 0)
+        return false;
+    filter->setCurrentIndex(0);
+    if (!view->setData(view->index(1, SleepModel::WakeCol), QTime(8, 0), Qt::EditRole)
+        || model.averageMinutes() != 450)
+        return false;
+
+    // Use the chart's actual selection signal after filtering and sorting.
+    chart->barClicked(0);
+    if (!table->selectionModel()->isRowSelected(0, QModelIndex()))
+        return false;
+    answerMessage(window, QMessageBox::No);
+    remove->click();
+    if (model.count() != 2)
+        return false;
+    answerMessage(window, QMessageBox::Yes);
+    remove->click();
+    return model.count() == 1 && model.averageMinutes() == 540;
+}
+
 // Release smoke test uses a unique test profile, never a real journal.
-static int smokeTest(const QString &screenshot)
+int runReleaseSmoke(const QString &screenshot)
 {
     QStandardPaths::setTestModeEnabled(true);
     QCoreApplication::setApplicationName(QStringLiteral("SleepTrackerSmoke-") + QUuid::createUuid().toString(QUuid::Id128));
@@ -145,10 +232,11 @@ static int smokeTest(const QString &screenshot)
                 result = 8;
             if (!result && !testImportWorker(QDir(dataRoot).filePath(QStringLiteral("smoke.tsv"))))
                 result = 10;
-            if (!result && !testUdp(model))
+            if (!result && !testShare(model, false))
                 result = 11;
-            if (!result && (!model->setData(model->index(0, SleepModel::WakeCol), QTime(8, 0))
-                || model->averageMinutes() != 450 || !model->removeRecord(1)))
+            if (!result && !testShare(model, true))
+                result = 12;
+            if (!result && !testTableActions(window, *model))
                 result = 9;
         }
     }
@@ -163,42 +251,8 @@ static int smokeTest(const QString &screenshot)
     QSettings settings;
     settings.clear();
     settings.sync();
+    QThreadPool::globalInstance()->waitForDone();
     QDir(dataRoot).removeRecursively();
     return result;
 }
 
-int main(int argc, char *argv[])
-{
-    QApplication a(argc, argv);
-    QCoreApplication::setOrganizationName("Roman");
-    QCoreApplication::setApplicationName("SleepTracker");
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.0"));
-    QGuiApplication::setApplicationDisplayName(QStringLiteral("Трекер сна"));
-    const auto args = a.arguments();
-    if (args.size() == 3 && args.at(1) == QStringLiteral("--release-smoke"))
-        return smokeTest(args.at(2));
-    if (args.size() == 3 && args.at(1) == QStringLiteral("--demo-profile")) {
-        static const QRegularExpression safeName(QStringLiteral("^[a-zA-Z0-9_-]{1,24}$"));
-        if (!safeName.match(args.at(2)).hasMatch())
-            return 7;
-        QStandardPaths::setTestModeEnabled(true);
-        QCoreApplication::setApplicationName(QStringLiteral("SleepTrackerDemo-") + args.at(2));
-        QGuiApplication::setApplicationDisplayName(QStringLiteral("Трекер сна (демо)"));
-    } else if (args.size() > 1) {
-        return 7;
-    }
-    QString error;
-    const auto dataRoot = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    if (!Logger::install(dataRoot, &error))
-        qCritical().noquote() << error;
-    qInfo() << "Запуск трекера сна";
-    int result = 0;
-    {
-        MainWindow w;
-        w.show();
-        result = QApplication::exec();
-    }
-    qInfo() << "Трекер завершил работу, код" << result;
-    Logger::shutdown();
-    return result;
-}

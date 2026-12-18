@@ -5,6 +5,7 @@
 #include <QLabel>
 #include <QPushButton>
 
+// Label with lifetime tracing for the object-ownership exercise.
 class LogLabel : public QLabel {
 public:
     explicit LogLabel(const QString &text, QWidget *parent = nullptr)
@@ -14,6 +15,7 @@ public:
     ~LogLabel() override { qDebug() << "[DESTROY] LogLabel"; }
 };
 
+// Push button with lifetime tracing for the object-ownership exercise.
 class LogButton : public QPushButton {
 public:
     explicit LogButton(const QString &text, QWidget *parent = nullptr)

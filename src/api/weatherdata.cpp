@@ -4,6 +4,7 @@
 #include <QJsonValue>
 #include <QLocale>
 
+// Validate the first geocoding result before requesting a forecast for it.
 Place Place::fromSearchJson(const QJsonObject &root, QString *error)
 {
     const auto fail = [error](const QString &text) {
@@ -83,6 +84,7 @@ QString WeatherData::describeCode(int code)
     }
 }
 
+// Convert the Open-Meteo current-weather object to typed display fields.
 WeatherData WeatherData::fromApiJson(const QJsonObject &root, const Place &place,
 QString *error)
 {
@@ -154,6 +156,7 @@ QJsonObject WeatherData::toJson() const
     return object;
 }
 
+// Reconstruct previously cached weather fields without making a network request.
 WeatherData WeatherData::fromJson(const QJsonObject &object)
 {
     WeatherData data;

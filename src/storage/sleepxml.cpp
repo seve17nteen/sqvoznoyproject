@@ -1,4 +1,5 @@
 #include "sleepxml.h"
+#include "sleepstorage.h"
 
 #include <QFile>
 #include <QSaveFile>
@@ -40,6 +41,7 @@ bool SleepXml::save(const QString &path, const QList<SleepRecord> &records, QStr
     return true;
 }
 
+// Accept only the versioned journal schema; reject DTDs and partial documents.
 std::optional<QList<SleepRecord>> SleepXml::load(const QString &path, QString &error)
 {
     QFile file(path);
@@ -88,13 +90,11 @@ std::optional<QList<SleepRecord>> SleepXml::load(const QString &path, QString &e
             return fail();
         }
         const auto attributes = reader.attributes();
-        SleepRecord record{
-            QDate::fromString(attributes.value(QLatin1String("date")).toString(), Qt::ISODate),
-            QTime::fromString(attributes.value(QLatin1String("sleepTime")).toString(), QStringLiteral("HH:mm")),
-            QTime::fromString(attributes.value(QLatin1String("wakeTime")).toString(), QStringLiteral("HH:mm")),
-            {}
-        };
-        if (!record.date.isValid() || !record.sleepTime.isValid() || !record.wakeTime.isValid()) {
+        auto record = SleepStorage::parseRecord(
+            attributes.value(QLatin1String("date")).toString(),
+            attributes.value(QLatin1String("sleepTime")).toString(),
+            attributes.value(QLatin1String("wakeTime")).toString(), {});
+        if (!record) {
             reader.raiseError(QStringLiteral("Неверные дата или время в записи №%1.").arg(records.size() + 1));
             return fail();
         }
@@ -104,7 +104,7 @@ std::optional<QList<SleepRecord>> SleepXml::load(const QString &path, QString &e
                 reader.raiseError(QStringLiteral("Ожидается один текстовый элемент note."));
             return fail();
         }
-        record.note = reader.readElementText(QXmlStreamReader::ErrorOnUnexpectedElement);
+        record->note = reader.readElementText(QXmlStreamReader::ErrorOnUnexpectedElement);
         if (reader.hasError())
             return fail();
         if (readStructuralToken() != QXmlStreamReader::EndElement) {
@@ -112,7 +112,7 @@ std::optional<QList<SleepRecord>> SleepXml::load(const QString &path, QString &e
                 reader.raiseError(QStringLiteral("Ожидается конец элемента record."));
             return fail();
         }
-        records.append(record);
+        records.append(*record);
     }
 
     if (readStructuralToken() != QXmlStreamReader::EndDocument || reader.hasError()) {

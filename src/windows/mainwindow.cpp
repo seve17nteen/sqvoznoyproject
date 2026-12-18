@@ -23,6 +23,9 @@
 #include <QMessageBox>
 #include <QHeaderView>
 #include <QTableView>
+#include <QComboBox>
+#include "sleeptableproxy.h"
+#include <QPersistentModelIndex>
 #include <QAction>
 #include <QDateTime>
 #include <QRandomGenerator>
@@ -90,6 +93,7 @@ MainWindow::~MainWindow()
     }
 }
 
+// Build the widgets and connect them to the shared model and its view adapter.
 void MainWindow::setupUi()
 {
     setWindowTitle("Трекер сна - Сквозной проект");
@@ -110,7 +114,7 @@ void MainWindow::setupUi()
             this, [this] { importJournal(JournalFormat::Csv); });
     connect(exchange->addAction("Импорт записей из XML…"), &QAction::triggered,
             this, [this] { importJournal(JournalFormat::Xml); });
-    connect(fileMenu->addAction("Обмен журналом по UDP…"), &QAction::triggered, this, [this] {
+    connect(fileMenu->addAction("Обмен журналом по UDP/TCP…"), &QAction::triggered, this, [this] {
         if (auto *existing = findChild<SleepShare *>()) {
             existing->show();
             existing->activateWindow();
@@ -297,8 +301,9 @@ void MainWindow::setupUi()
     // --- Таблица на Model-View (ЛР5) ---
     // МОДЕЛЬ: единственный источник данных.
     m_model = new SleepModel(this);
+    m_model->setObjectName("sleepModel");
     connect(m_model, &SleepModel::storageError, this, [this](const QString &description) {
-        QMessageBox::warning(this, "Ошибка SQLite", description);
+        QMessageBox::warning(this, "Ошибка журнала", description);
     }, Qt::QueuedConnection);
     const QString storageError = m_model->openStorage();
     if (storageError.isEmpty())
@@ -313,7 +318,27 @@ void MainWindow::setupUi()
 
     // VIEW: только показывает модель.
     m_table = new QTableView(m_centralWidget);
-    m_table->setModel(m_model);
+    m_table->setObjectName("sleepTable");
+    auto *proxy = new SleepTableProxy(this);
+    proxy->setObjectName("sleepTableProxy");
+    m_tableModel = proxy;
+    proxy->setSourceModel(m_model);
+    proxy->setSortRole(SleepModel::SortRole);
+    proxy->setSortCaseSensitivity(Qt::CaseInsensitive);
+    auto *filter = new QComboBox(m_centralWidget);
+    filter->setObjectName("durationFilter");
+    filter->addItems({"Все записи", "Меньше 7 ч", "От 7 до 9 ч", "Больше 9 ч"});
+    auto *filterLabel = new QLabel("Длительность сна:", m_centralWidget);
+    filterLabel->setBuddy(filter);
+    auto *filterRow = new QHBoxLayout;
+    filterRow->addWidget(filterLabel);
+    filterRow->addWidget(filter);
+    filterRow->addStretch();
+    m_rootLayout->addLayout(filterRow);
+    connect(filter, &QComboBox::currentIndexChanged, proxy, &SleepTableProxy::setDurationFilter);
+    m_table->setModel(proxy);
+    m_table->horizontalHeader()->setSortIndicator(-1, Qt::AscendingOrder);
+    m_table->setSortingEnabled(true);
     m_table->setItemDelegate(new SleepDelegate(m_table));     // родитель = view
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -343,13 +368,14 @@ void MainWindow::setupUi()
     refreshStats();
 
     // --- График длительности сна (ЛР6) ---
-    m_chart = new SleepChartWidget(m_model, m_centralWidget);
+    m_chart = new SleepChartWidget(m_tableModel, m_centralWidget);
+    m_chart->setObjectName("sleepChart");
     m_rootLayout->addWidget(m_chart, 2);
 
     // Клик по столбцу выделяет запись в таблице.
     connect(m_chart, &SleepChartWidget::barClicked, this, [this](int row) {
         m_table->selectRow(row);
-        m_table->scrollTo(m_model->index(row, 0));
+        m_table->scrollTo(m_tableModel->index(row, 0));
     });
 
     // Сглаживание графика переключается из меню «Вид».
@@ -397,14 +423,19 @@ void MainWindow::setupUi()
 
 void MainWindow::removeSelected()
 {
-    const QModelIndex cur = m_table->currentIndex();
-    if (!cur.isValid()) {
+    const auto rows = m_table->selectionModel()->selectedRows();
+    if (rows.isEmpty()) {
         statusBar()->showMessage("Выберите запись для удаления", 3000);
         qDebug() << "[CRUD] removeSelected: ничего не выбрано";
         return;
     }
-    // Удаляем из МОДЕЛИ, view обновится сам.
-    if (!m_model->removeRecord(cur.row()))
+    const QPersistentModelIndex record(m_tableModel->mapToSource(rows.first()));
+    if (QMessageBox::question(this, "Удаление записи", "Удалить выбранную запись?",
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No)
+        != QMessageBox::Yes)
+        return;
+
+    if (!record.isValid() || !m_model->removeRecord(record.row()))
         return;
     qInfo() << "Удалена запись сна";
     statusBar()->showMessage("Запись удалена", 3000);
@@ -722,6 +753,7 @@ void MainWindow::loadJournal()
     statusBar()->showMessage(QStringLiteral("Загружено записей: %1").arg(records->size()), 4000);
 }
 
+// Keep file reading off the UI thread; apply the validated data back on the UI thread.
 void MainWindow::importFromTsv()
 {
     if (m_importThread)
@@ -791,6 +823,7 @@ void MainWindow::exportSummary()
     statusBar()->showMessage("Сводка сохранена", 3000);
 }
 
+// Search visible rows from the current selection and wrap around once.
 void MainWindow::findRecord()
 {
     bool ok = false;
@@ -799,12 +832,12 @@ void MainWindow::findRecord()
     if (!ok || query.isEmpty())
         return;
 
-    const int count = m_model->rowCount();
+    const int count = m_tableModel->rowCount();
     const int current = m_table->currentIndex().row();
     for (int offset = 1; offset <= count; ++offset) {
         const int row = (current + offset) % count;
-        for (int col = 0; col < m_model->columnCount(); ++col) {
-            const auto index = m_model->index(row, col);
+        for (int col = 0; col < m_tableModel->columnCount(); ++col) {
+            const auto index = m_tableModel->index(row, col);
             if (index.data().toString().contains(query, Qt::CaseInsensitive)) {
                 m_table->setCurrentIndex(index);
                 m_table->selectRow(row);
@@ -857,6 +890,7 @@ void MainWindow::showRecordNotification()
     m_notificationAnimation->start();
 }
 
+// The detached widget loses its Qt owner; destroy it within this demonstration.
 void MainWindow::demoDetaching()
 {
     qDebug() << "[DEMO] Начинаем тест setParent(nullptr)";

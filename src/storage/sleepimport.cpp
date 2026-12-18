@@ -1,4 +1,5 @@
 #include "sleepimport.h"
+#include "sleepstorage.h"
 
 #include <QFile>
 #include <QStringConverter>
@@ -41,17 +42,13 @@ void SleepImport::readFile(const QString &path)
         if (lineNumber == 1 && cells.value(0) == QStringLiteral("Дата"))
             continue;
 
-        SleepRecord record{
-            QDate::fromString(cells.value(0), Qt::ISODate),
-            QTime::fromString(cells.value(1), "HH:mm"),
-            QTime::fromString(cells.value(2), "HH:mm"),
-            cells.mid(3).join(u'\t')
-        };
-        if (!record.date.isValid() || !record.sleepTime.isValid() || !record.wakeTime.isValid()) {
+        const auto record = SleepStorage::parseRecord(cells.value(0), cells.value(1), cells.value(2),
+                                                      cells.mid(3).join(u'\t'));
+        if (!record) {
             emit completed({}, tr("Проверьте дату и время в строке %1.").arg(lineNumber));
             return;
         }
-        records.append(record);
+        records.append(*record);
 
         const int percent = size > 0 ? qMin(100, int(100.0 * bytesRead / size)) : 100;
         if (percent != lastProgress) {

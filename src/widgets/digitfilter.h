@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QString>
 
+// Limits editable date/time fields to digits and their format separator.
 class DigitFilter : public QObject
 {
     Q_OBJECT
@@ -21,6 +22,7 @@ private:
     QString m_separators;
 };
 
+// Emits the find action without consuming unrelated keyboard events.
 class FindShortcut : public QObject
 {
     Q_OBJECT

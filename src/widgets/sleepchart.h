@@ -4,20 +4,20 @@
 #include <QWidget>
 #include <QRect>
 
-class SleepModel;
+class QAbstractItemModel;
 class QPaintEvent;
 class QMouseEvent;
 class QEvent;
 
 // График длительности сна. Данных не хранит: каждый paintEvent() заново
-// воспроизводит картину из SleepModel. Q_OBJECT нужен из-за собственного
+// воспроизводит картину из модели представления. Q_OBJECT нужен из-за собственного
 // сигнала barClicked (переопределение paintEvent/mouse* макроса не требует).
 class SleepChartWidget : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit SleepChartWidget(SleepModel *model, QWidget *parent = nullptr);
+    explicit SleepChartWidget(QAbstractItemModel *model, QWidget *parent = nullptr);
 
     void setAntialiasing(bool on);
     bool antialiasing() const { return m_antialiasing; }
@@ -41,7 +41,7 @@ private:
     int maxHours() const;            // верхняя граница оси Y в часах
     int barRowAt(const QPoint &pos) const;   // строка модели под курсором или -1
 
-    SleepModel *m_model;
+    QAbstractItemModel *m_model;
     bool m_antialiasing = true;
     int m_hoverRow = -1;             // подсвеченный столбец
 };

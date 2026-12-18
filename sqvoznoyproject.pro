@@ -3,7 +3,8 @@ linux {
     QT += dbus
     DEFINES += USE_DBUS_NOTIFICATIONS
 }
-RESOURCES += resources.qrc
+INCLUDEPATH += tests src/core src/models src/widgets src/windows src/storage src/network src/api
+RESOURCES += resources/resources.qrc
 
 CONFIG += c++17 console
 DEFINES += QT_MESSAGELOGCONTEXT
@@ -13,46 +14,48 @@ DEFINES += QT_MESSAGELOGCONTEXT
 #DEFINES += QT_DISABLE_DEPRECATED_BEFORE=0x060000    # disables all the APIs deprecated before Qt 6.0.0
 
 SOURCES += \
-    adaptivefield.cpp \
-    digitfilter.cpp \
-    logger.cpp \
-    platformservices.cpp \
-    main.cpp \
-    mainwindow.cpp \
-    sleepchart.cpp \
-    sleepcsv.cpp \
-    sleepdatabase.cpp \
-    sleepdelegate.cpp \
-    sleepimport.cpp \
-    sleepmodel.cpp \
-    sleepshare.cpp \
-    sleepxml.cpp \
-    sleepstorage.cpp \
-    weatherclient.cpp \
-    weatherdata.cpp
+    tests/release_smoke.cpp \
+    src/widgets/adaptivefield.cpp \
+    src/widgets/digitfilter.cpp \
+    src/core/logger.cpp \
+    src/core/platformservices.cpp \
+    src/core/main.cpp \
+    src/windows/mainwindow.cpp \
+    src/widgets/sleepchart.cpp \
+    src/storage/sleepcsv.cpp \
+    src/storage/sleepdatabase.cpp \
+    src/widgets/sleepdelegate.cpp \
+    src/storage/sleepimport.cpp \
+    src/models/sleepmodel.cpp \
+    src/network/sleepshare.cpp \
+    src/storage/sleepxml.cpp \
+    src/storage/sleepstorage.cpp \
+    src/api/weatherclient.cpp \
+    src/api/weatherdata.cpp
 
 HEADERS += \
-    adaptivefield.h \
-    digitfilter.h \
-    logger.h \
-    platformservices.h \
-    mainwindow.h \
-    sleepchart.h \
-    sleepcsv.h \
-    sleepdatabase.h \
-    sleepdelegate.h \
-    sleepimport.h \
-    sleepmodel.h \
-    sleepshare.h \
-    sleepxml.h \
-    sleepstorage.h \
-    weatherclient.h \
-    weatherdata.h \
-    widgets.h \
-    widgets.h
+    tests/release_smoke.h \
+    src/widgets/adaptivefield.h \
+    src/widgets/digitfilter.h \
+    src/core/logger.h \
+    src/core/platformservices.h \
+    src/windows/mainwindow.h \
+    src/widgets/sleepchart.h \
+    src/storage/sleepcsv.h \
+    src/storage/sleepdatabase.h \
+    src/widgets/sleepdelegate.h \
+    src/storage/sleepimport.h \
+    src/models/sleepmodel.h \
+    src/models/sleeptableproxy.h \
+    src/network/sleepshare.h \
+    src/storage/sleepxml.h \
+    src/storage/sleepstorage.h \
+    src/api/weatherclient.h \
+    src/api/weatherdata.h \
+    src/widgets/widgets.h
 
 FORMS += \
-    mainwindow.ui
+    src/windows/mainwindow.ui
 
 # Default rules for deployment.
 qnx: target.path = /tmp/$${TARGET}/bin

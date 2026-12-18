@@ -27,7 +27,8 @@ QString SleepModel::openStorage()
     const auto records = database->load();
     if (!records)
         return database->error();
-    replaceRecords(*records);
+    if (!replaceRecords(*records))
+        return QStringLiteral("В базе есть записи с недопустимой датой или временем.");
     m_database = std::move(database);
     return {};
 }
@@ -59,6 +60,9 @@ QVariant SleepModel::data(const QModelIndex &index, int role) const
 
     if (role == DurationRole)
         return durationMinutes(r);
+
+    if (role == SortRole)
+        return index.column() == DurationCol ? QVariant(durationMinutes(r)) : data(index, Qt::EditRole);
 
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
@@ -185,6 +189,12 @@ bool SleepModel::addRecords(const QList<SleepRecord> &records)
 {
     if (records.isEmpty())
         return true;
+    for (const SleepRecord &record : records) {
+        if (!record.date.isValid() || !record.sleepTime.isValid() || !record.wakeTime.isValid()) {
+            emit storageError(QStringLiteral("Дата, время засыпания и пробуждения обязательны."));
+            return false;
+        }
+    }
     const int first = rowCount();
     auto updated = m_records;
     updated.append(records);
@@ -203,12 +213,12 @@ bool SleepModel::clear()
 
 bool SleepModel::replaceRecords(const QList<SleepRecord> &records)
 {
-#ifndef QT_NO_DEBUG
     for (const SleepRecord &record : records) {
-        Q_ASSERT_X(record.date.isValid() && record.sleepTime.isValid() && record.wakeTime.isValid(),
-                   "SleepModel::replaceRecords", "В модель передана непроверенная запись");
+        if (!record.date.isValid() || !record.sleepTime.isValid() || !record.wakeTime.isValid()) {
+            emit storageError(QStringLiteral("Дата, время засыпания и пробуждения обязательны."));
+            return false;
+        }
     }
-#endif
     if (!persist(records))
         return false;
     beginResetModel();

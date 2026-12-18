@@ -3,7 +3,7 @@ on:
   pull_request:
   push:
     branches: [main, "release/**"]
-    tags: ["v1.0"]
+    tags: ["v1.0.1"]
   workflow_dispatch:
 
 permissions:
@@ -22,11 +22,13 @@ jobs:
             platform: linux
             arch: linux_gcc_64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - uses: jurplel/install-qt-action@v4
         with:
           version: "6.8.3"
+          cache: true
           arch: ${{ matrix.arch }}
       - name: Configure MSVC
         if: runner.os == 'Windows'
@@ -40,8 +42,9 @@ jobs:
           sudo apt-get install -y xvfb xauth libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxcb-cursor0
       - name: Build and deploy
         run: |
-          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build-release -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
           cmake --build build-release --parallel 2
+          ctest --test-dir build-release --output-on-failure
           cmake --install build-release --prefix "${{ github.workspace }}/dist/${{ matrix.platform }}"
       - name: Smoke-test Windows bundle with no Qt on PATH
         if: runner.os == 'Windows'
@@ -63,21 +66,21 @@ jobs:
       - name: Archive distribution
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive -Path dist/windows -DestinationPath dist/SleepTracker-v1.0-windows.zip
+        run: Compress-Archive -Path dist/windows -DestinationPath dist/SleepTracker-v1.0.1-windows.zip
       - name: Archive distribution
         if: runner.os == 'Linux'
-        run: tar -C dist -czf dist/SleepTracker-v1.0-linux.tar.gz linux
+        run: tar -C dist -czf dist/SleepTracker-v1.0.1-linux.tar.gz linux
       - uses: actions/upload-artifact@v4
         with:
           name: SleepTracker-${{ matrix.platform }}
           path: |
-            dist/SleepTracker-v1.0-*
+            dist/SleepTracker-v1.0.1-*
             dist/${{ matrix.platform }}-smoke.png
           if-no-files-found: error
 
   publish:
     needs: package
-    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v1.0-publish'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/release/v1.0.1-publish'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -88,16 +91,16 @@ jobs:
           path: release-assets
           pattern: SleepTracker-*
           merge-multiple: true
-      - name: Publish v1.0 with checked artifacts
+      - name: Publish v1.0.1 with checked artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd release-assets
-          for asset in SleepTracker-v1.0-windows.zip SleepTracker-v1.0-linux.tar.gz windows-smoke.png linux-smoke.png; do
+          for asset in SleepTracker-v1.0.1-windows.zip SleepTracker-v1.0.1-linux.tar.gz windows-smoke.png linux-smoke.png; do
             test -s "$asset"
           done
-          test -s ../docs/SleepTracker-v1.0-defense.pptx
-          sha256sum SleepTracker-v1.0-windows.zip SleepTracker-v1.0-linux.tar.gz > SHA256SUMS.txt
-          gh release create v1.0 SleepTracker-v1.0-windows.zip SleepTracker-v1.0-linux.tar.gz \
-            windows-smoke.png linux-smoke.png SHA256SUMS.txt ../docs/SleepTracker-v1.0-defense.pptx \
-            --target "${{ github.sha }}" --title "SleepTracker v1.0" --notes-file ../docs/release-notes.md
+          test -s ../docs/SleepTracker-v1.0.1-defense.pptx
+          sha256sum SleepTracker-v1.0.1-windows.zip SleepTracker-v1.0.1-linux.tar.gz > SHA256SUMS.txt
+          gh release create v1.0.1 SleepTracker-v1.0.1-windows.zip SleepTracker-v1.0.1-linux.tar.gz \
+            windows-smoke.png linux-smoke.png SHA256SUMS.txt ../docs/SleepTracker-v1.0.1-defense.pptx \
+            --target "${{ github.sha }}" --title "SleepTracker v1.0.1" --notes-file ../docs/release-notes.md

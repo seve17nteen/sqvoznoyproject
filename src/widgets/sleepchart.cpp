@@ -27,7 +27,7 @@ QColor qualityColor(int minutes)
 }
 }
 
-SleepChartWidget::SleepChartWidget(SleepModel *model, QWidget *parent)
+SleepChartWidget::SleepChartWidget(QAbstractItemModel *model, QWidget *parent)
     : QWidget(parent)
     , m_model(model)
 {
@@ -49,6 +49,7 @@ SleepChartWidget::SleepChartWidget(SleepModel *model, QWidget *parent)
     connect(m_model, &QAbstractItemModel::rowsRemoved,  this, refresh);
     connect(m_model, &QAbstractItemModel::dataChanged,  this, refresh);
     connect(m_model, &QAbstractItemModel::modelReset,   this, refresh);
+    connect(m_model, &QAbstractItemModel::layoutChanged, this, refresh);
 
     qDebug() << "[CREATE] SleepChartWidget";
 }
@@ -84,7 +85,7 @@ int SleepChartWidget::visibleCount() const
 int SleepChartWidget::maxHours() const
 {
     int maxMin = 0;
-    for (int r = visibleFirst(); r < m_model->rowCount(); ++r) {
+    for (int r = 0; r < m_model->rowCount(); ++r) {
         maxMin = qMax(maxMin,
                       m_model->index(r, SleepModel::DurationCol)
                           .data(SleepModel::DurationRole).toInt());
@@ -193,7 +194,10 @@ void SleepChartWidget::paintEvent(QPaintEvent * /*event*/)
     p.drawLine(plot.topLeft(), plot.bottomLeft());
 
     // 5. Линия среднего значения: пунктир, изменения пера изолированы save/restore.
-    const int avg = m_model->averageMinutes();
+    qint64 totalMinutes = 0;
+    for (int row = 0; row < n; ++row)
+        totalMinutes += m_model->index(row, SleepModel::DurationCol).data(SleepModel::DurationRole).toInt();
+    const int avg = int(totalMinutes / n);
     const double ay = yFor(avg);
     p.save();
     p.setPen(QPen(QColor("#8e44ad"), 1.5, Qt::DashLine));

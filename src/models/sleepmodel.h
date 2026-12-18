@@ -26,7 +26,7 @@ class SleepModel : public QAbstractTableModel
 
 public:
     enum Column { DateCol = 0, SleepCol, WakeCol, DurationCol, NoteCol, ColumnCount };
-    enum Role { DurationRole = Qt::UserRole + 1 };   // длительность в минутах
+    enum Role { DurationRole = Qt::UserRole + 1, SortRole };   // длительность в минутах
 
     explicit SleepModel(QObject *parent = nullptr);
     ~SleepModel() override;

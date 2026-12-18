@@ -9,13 +9,27 @@
 #include <QTextStream>
 
 #include <cstdio>
-#include <cstdlib>
+#include <memory>
 
 namespace {
-QFile *g_file = nullptr;
-QMutex g_mutex;
-QString g_path;
-constexpr qint64 kMaxBytes = 1024 * 1024;      // предел размера до ротации
+constexpr qint64 MAX_LOG_BYTES = 1024 * 1024;
+constexpr auto APPEND_MODE = QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text;
+
+// Qt installs a single process-level callback which cannot capture an instance.
+struct LogState
+{
+    QMutex mutex;
+    std::unique_ptr<QFile> file;
+    QtMessageHandler previousHandler = nullptr;
+    bool installed = false;
+};
+
+LogState &logState()
+{
+    static LogState state;
+    return state;
+}
+
 }
 
 QString Logger::levelName(QtMsgType type)
@@ -32,7 +46,9 @@ QString Logger::levelName(QtMsgType type)
 
 QString Logger::filePath()
 {
-    return g_path;
+    auto &state = logState();
+    const QMutexLocker lock(&state.mutex);
+    return state.file ? state.file->fileName() : QString();
 }
 
 bool Logger::install(const QString &directory, QString *error)
@@ -43,30 +59,33 @@ bool Logger::install(const QString &directory, QString *error)
         return false;
     }
 
-    g_path = QDir(directory).filePath(QStringLiteral("app.log"));
-    g_file = new QFile(g_path);
-    if (!g_file->open(QIODevice::WriteOnly | QIODevice::Append |
-QIODevice::Text)) {
+    const auto path = QDir(directory).filePath(QStringLiteral("app.log"));
+    auto candidate = std::make_unique<QFile>(path);
+    if (!candidate->open(APPEND_MODE)) {
         if (error)
-            *error = QStringLiteral("Не удалось открыть журнал: %1").arg(g_file->errorString());
-        delete g_file;
-        g_file = nullptr;
+            *error = QStringLiteral("Не удалось открыть журнал: %1").arg(candidate->errorString());
         return false;
     }
 
-    qInstallMessageHandler(&Logger::messageHandler);
+    auto &state = logState();
+    const QMutexLocker lock(&state.mutex);
+    state.file = std::move(candidate);
+    if (!state.installed) {
+        state.previousHandler = qInstallMessageHandler(&Logger::messageHandler);
+        state.installed = true;
+    }
     return true;
 }
 
 void Logger::shutdown()
 {
-    qInstallMessageHandler(nullptr);      // возвращаем обработчик по умолчанию
-    QMutexLocker locker(&g_mutex);
-    if (g_file) {
-        g_file->close();
-        delete g_file;
-        g_file = nullptr;
+    auto &state = logState();
+    const QMutexLocker lock(&state.mutex);
+    if (state.installed) {
+        qInstallMessageHandler(state.previousHandler);
+        state.installed = false;
     }
+    state.file.reset();
 }
 
 void Logger::messageHandler(QtMsgType type,
@@ -98,33 +117,26 @@ QString::number(context.line);
     std::fprintf(stream, "%s\n", consoleBytes.constData());
     std::fflush(stream);
 
-    QMutexLocker locker(&g_mutex);
-    if (!g_file)
+    auto &state = logState();
+    const QMutexLocker lock(&state.mutex);
+    if (!state.file)
         return;
 
-    // Ротация: при превышении предела файл переименовывается и открывается новый.
-    if (g_file->size() > kMaxBytes) {
-        g_file->close();
-        const QString archive = g_path + QStringLiteral(".1");
+    // Rotate only if rename succeeds. A failed rotation must not truncate the active log.
+    if (state.file->size() > MAX_LOG_BYTES) {
+        const auto path = state.file->fileName();
+        const auto archive = path + QStringLiteral(".1");
+        state.file->close();
         QFile::remove(archive);
-        QFile::rename(g_path, archive);
-        g_file->setFileName(g_path);
-        if (!g_file->open(QIODevice::WriteOnly | QIODevice::Truncate |
-QIODevice::Text)) {
-            delete g_file;
-            g_file = nullptr;
+        QFile::rename(path, archive);
+        if (!state.file->open(APPEND_MODE)) {
+            state.file.reset();
             return;
         }
     }
 
-    // В файл пишем в UTF-8: он читается в любом редакторе и переносим между системами.
-    QTextStream out(g_file);
+    QTextStream out(state.file.get());
     out.setEncoding(QStringConverter::Utf8);
     out << line << '\n';
-    out.flush();                          // без сброса последние строки потеряются при аварии
-
-    if (type == QtFatalMsg) {
-        g_file->close();
-        std::abort();
-    }
+    out.flush(); // Preserve the last line even if Qt aborts after a fatal message.
 }

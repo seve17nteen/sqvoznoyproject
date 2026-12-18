@@ -5,6 +5,7 @@
 #include <QLockFile>
 #include <optional>
 
+// Owns one SQLite connection and lock; serializes whole-journal writes.
 class SleepDatabase
 {
 public:

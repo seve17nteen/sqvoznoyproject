@@ -12,6 +12,7 @@
 #include "adaptivefield.h"
 
 class QTableView;
+class QSortFilterProxyModel;
 class QLabel;
 class QSequentialAnimationGroup;
 class QThread;
@@ -19,6 +20,7 @@ class PlatformServices;
 class SleepModel;
 class SleepChartWidget;
 
+// Main window: routes user events to the model, storage, and platform services.
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -75,6 +77,7 @@ private:
     // ЛР5: модель и представление
     SleepModel *m_model;
     QTableView *m_table;
+    QSortFilterProxyModel *m_tableModel;
     QLabel *m_statsLabel;
     SleepChartWidget *m_chart;   // ЛР6
     QLabel *m_recordNotification;

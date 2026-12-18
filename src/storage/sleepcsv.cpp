@@ -1,4 +1,5 @@
 #include "sleepcsv.h"
+#include "sleepstorage.h"
 
 #include <QFile>
 #include <QSaveFile>
@@ -6,7 +7,7 @@
 #include <QStringList>
 
 namespace {
-const QStringList header{"date", "sleepTime", "wakeTime", "note"};
+const QStringList CSV_HEADER{"date", "sleepTime", "wakeTime", "note"};
 
 QString escape(QString field)
 {
@@ -14,6 +15,7 @@ QString escape(QString field)
     return u'"' + field + u'"';
 }
 
+// Read quoted cells across line boundaries, including doubled quotes.
 std::optional<QList<QStringList>> readRows(const QString &text)
 {
     QList<QStringList> rows;
@@ -68,7 +70,7 @@ bool SleepCsv::save(const QString &path, const QList<SleepRecord> &records, QStr
         error = file.errorString();
         return false;
     }
-    const auto heading = (header.join(u',') + QStringLiteral("\r\n")).toUtf8();
+    const auto heading = (CSV_HEADER.join(u',') + QStringLiteral("\r\n")).toUtf8();
     if (file.write(heading) != heading.size()) {
         error = file.errorString();
         return false;
@@ -90,6 +92,7 @@ bool SleepCsv::save(const QString &path, const QList<SleepRecord> &records, QStr
     return true;
 }
 
+// Check the UTF-8 header and every row before returning any record.
 std::optional<QList<SleepRecord>> SleepCsv::load(const QString &path, QString &error)
 {
     QFile file(path);
@@ -104,22 +107,20 @@ std::optional<QList<SleepRecord>> SleepCsv::load(const QString &path, QString &e
         return std::nullopt;
     }
     const auto rows = readRows(text);
-    if (!rows || rows->isEmpty() || rows->first() != header) {
+    if (!rows || rows->isEmpty() || rows->first() != CSV_HEADER) {
         error = QStringLiteral("Неверный заголовок или формат CSV.");
         return std::nullopt;
     }
     QList<SleepRecord> records;
     for (qsizetype i = 1; i < rows->size(); ++i) {
         const auto &row = rows->at(i);
-        SleepRecord record{QDate::fromString(row.value(0), Qt::ISODate),
-                           QTime::fromString(row.value(1), "HH:mm"),
-                           QTime::fromString(row.value(2), "HH:mm"), row.value(3)};
-        if (row.size() != header.size() || !record.date.isValid() || !record.sleepTime.isValid()
-            || !record.wakeTime.isValid()) {
+        const auto record = SleepStorage::parseRecord(row.value(0), row.value(1), row.value(2),
+                                                      row.value(3));
+        if (row.size() != CSV_HEADER.size() || !record) {
             error = QStringLiteral("Неполная или неверная запись CSV №%1.").arg(i);
             return std::nullopt;
         }
-        records.append(record);
+        records.append(*record);
     }
     return records;
 }

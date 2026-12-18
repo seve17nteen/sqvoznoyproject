@@ -2,11 +2,13 @@
 #define PLATFORMSERVICES_H
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 
 class QMenu;
 class QSystemTrayIcon;
+class QWidget;
 
 // Платформозависимые возможности: трей, уведомления, сведения о системе.
 class PlatformServices : public QObject
@@ -14,7 +16,7 @@ class PlatformServices : public QObject
     Q_OBJECT
 
 public:
-    explicit PlatformServices(QObject *parent = nullptr);
+    explicit PlatformServices(QWidget *parent);
     ~PlatformServices() override;
 
     static QString platformName();      // определяется макросами при компиляции
@@ -36,7 +38,7 @@ private:
     bool notifyViaDBus(const QString &title, const QString &text);
 
     QSystemTrayIcon *m_tray = nullptr;
-    QMenu *m_trayMenu = nullptr;
+    QPointer<QMenu> m_trayMenu;
 };
 
 #endif // PLATFORMSERVICES_H

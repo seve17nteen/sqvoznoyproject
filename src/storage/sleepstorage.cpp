@@ -9,12 +9,29 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
+namespace {
+constexpr int JOURNAL_FORMAT_VERSION = 1;
+}
+
+// Validation is shared by the file formats; readers still check their own framing and field types.
+std::optional<SleepRecord> SleepStorage::parseRecord(const QString &date, const QString &sleepTime,
+                                                   const QString &wakeTime, const QString &note)
+{
+    const SleepRecord record{QDate::fromString(date, Qt::ISODate),
+                             QTime::fromString(sleepTime, QStringLiteral("HH:mm")),
+                             QTime::fromString(wakeTime, QStringLiteral("HH:mm")), note};
+    if (!record.date.isValid() || !record.sleepTime.isValid() || !record.wakeTime.isValid())
+        return std::nullopt;
+    return record;
+}
+
 QString SleepStorage::jsonPath()
 {
     const auto directory = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     return directory.isEmpty() ? QString() : QDir(directory).filePath("sleep-log.json");
 }
 
+// Emit the versioned exchange/backup payload in the journal field format.
 QByteArray SleepStorage::toJson(const QList<SleepRecord> &records)
 {
     QJsonArray rows;
@@ -26,9 +43,10 @@ QByteArray SleepStorage::toJson(const QList<SleepRecord> &records)
             {"note", record.note}
         });
     }
-    return QJsonDocument(QJsonObject{{"version", 1}, {"records", rows}}).toJson();
+    return QJsonDocument(QJsonObject{{"version", JOURNAL_FORMAT_VERSION}, {"records", rows}}).toJson();
 }
 
+// Reject the entire snapshot if any row is malformed.
 std::optional<QList<SleepRecord>> SleepStorage::fromJson(const QByteArray &bytes, QString &error)
 {
     QJsonParseError parseError;
@@ -38,7 +56,7 @@ std::optional<QList<SleepRecord>> SleepStorage::fromJson(const QByteArray &bytes
         return std::nullopt;
     }
     const auto root = document.object();
-    if (!document.isObject() || root.value("version").toDouble() != 1
+    if (!document.isObject() || root.value("version").toDouble() != JOURNAL_FORMAT_VERSION
         || !root.value("records").isArray()) {
         error = QStringLiteral("Формат журнала не поддерживается.");
         return std::nullopt;
@@ -48,18 +66,13 @@ std::optional<QList<SleepRecord>> SleepStorage::fromJson(const QByteArray &bytes
     const QJsonArray rows = root.value("records").toArray();
     for (const auto &row : rows) {
         const auto item = row.toObject();
-        SleepRecord record{
-            QDate::fromString(item.value("date").toString(), Qt::ISODate),
-            QTime::fromString(item.value("sleepTime").toString(), "HH:mm"),
-            QTime::fromString(item.value("wakeTime").toString(), "HH:mm"),
-            item.value("note").toString()
-        };
-        if (!row.isObject() || !record.date.isValid() || !record.sleepTime.isValid()
-            || !record.wakeTime.isValid() || !item.value("note").isString()) {
+        const auto record = parseRecord(item.value("date").toString(), item.value("sleepTime").toString(),
+                                        item.value("wakeTime").toString(), item.value("note").toString());
+        if (!row.isObject() || !record || !item.value("note").isString()) {
             error = QStringLiteral("Недопустимая запись №%1.").arg(records.size() + 1);
             return std::nullopt;
         }
-        records.append(record);
+        records.append(*record);
     }
     return records;
 }

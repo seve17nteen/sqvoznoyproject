@@ -5,6 +5,9 @@
 #include <optional>
 
 namespace SleepStorage {
+// Shared date/time contract for JSON, XML, CSV and TSV journal records.
+std::optional<SleepRecord> parseRecord(const QString &date, const QString &sleepTime,
+                                       const QString &wakeTime, const QString &note);
 QString jsonPath();
 QByteArray toJson(const QList<SleepRecord> &records);
 std::optional<QList<SleepRecord>> fromJson(const QByteArray &bytes, QString &error);
